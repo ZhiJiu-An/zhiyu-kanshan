@@ -165,6 +165,9 @@ export function installMockApi() {
     openExternal: async (url: string) => {
       window.open(url, '_blank', 'noopener')
     },
+    reportError: async (payload: { scope: string; message: string; stack: string }) => {
+      console.error(`[${payload.scope}]`, payload.message, payload.stack)
+    },
 
     getConfig: async () => store.config,
     setConfig: async (patch: Record<string, unknown>) => {

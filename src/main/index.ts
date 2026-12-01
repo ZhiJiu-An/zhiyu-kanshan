@@ -1,6 +1,7 @@
 import { writeFileSync } from 'node:fs'
 import { app, BrowserWindow, globalShortcut, session } from 'electron'
 import { registerIpc } from './ipc'
+import { log } from './logger'
 import { createTray } from './tray'
 import {
   createMainWindow,
@@ -11,13 +12,25 @@ import {
   markQuitting
 } from './windows'
 
+/** 兜住主进程所有未捕获异常，至少留下可查的日志 */
+process.on('uncaughtException', (err) => log.error('main:uncaughtException', err))
+process.on('unhandledRejection', (reason) => log.error('main:unhandledRejection', reason))
+
+// 端到端测试用独立数据目录，避免污染真实配置与 IndexedDB，也绕开单实例锁
+if (process.env.KS_USER_DATA) app.setPath('userData', process.env.KS_USER_DATA)
+
 const gotLock = app.requestSingleInstanceLock()
 if (!gotLock) {
   app.quit()
 } else {
   app.on('second-instance', () => focusMain())
 
+  app.on('child-process-gone', (_e, details) => {
+    log.error('main:child-process-gone', `${details.type} ${details.reason} exit=${details.exitCode}`)
+  })
+
   app.whenReady().then(() => {
+    log.info('main:start', `v${app.getVersion()} ${process.platform}-${process.arch}`, log.path())
     // 不向页面授予摄像头 / 麦克风 / 通知 / 地理位置等任何权限
     session.defaultSession.setPermissionRequestHandler((_wc, _permission, callback) => callback(false))
     session.defaultSession.setPermissionCheckHandler(() => false)

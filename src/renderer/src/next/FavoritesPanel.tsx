@@ -13,6 +13,7 @@ export default function FavoritesPanel({ notify }: { notify: (t: string) => void
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: 进页面拉一次即可，load 每次渲染重建，交换依赖会反复请求
   useEffect(() => {
     void load()
   }, [])

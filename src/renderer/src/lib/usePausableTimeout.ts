@@ -21,45 +21,48 @@ export function usePausableTimeout(): PausableTimer {
   const handle = useRef<number | null>(null)
   const running = useRef(false)
 
-  const clear = () => {
+  const clear = useCallback(() => {
     if (handle.current != null) window.clearTimeout(handle.current)
     handle.current = null
     running.current = false
-  }
+  }, [])
 
-  const fire = () => {
+  const fire = useCallback(() => {
     const fn = callback.current
     clear()
     callback.current = null
     fn?.()
-  }
+  }, [clear])
 
-  const start = useCallback((ms: number, onTimeout: () => void) => {
-    clear()
-    callback.current = onTimeout
-    remaining.current = Math.max(0, ms)
-    startedAt.current = Date.now()
-    running.current = true
-    handle.current = window.setTimeout(fire, remaining.current)
-  }, [])
+  const start = useCallback(
+    (ms: number, onTimeout: () => void) => {
+      clear()
+      callback.current = onTimeout
+      remaining.current = Math.max(0, ms)
+      startedAt.current = Date.now()
+      running.current = true
+      handle.current = window.setTimeout(fire, remaining.current)
+    },
+    [clear, fire]
+  )
 
   const pause = useCallback(() => {
     if (!running.current) return
     remaining.current = Math.max(0, remaining.current - (Date.now() - startedAt.current))
     clear()
-  }, [])
+  }, [clear])
 
   const resume = useCallback(() => {
     if (running.current || !callback.current) return
     startedAt.current = Date.now()
     running.current = true
     handle.current = window.setTimeout(fire, remaining.current)
-  }, [])
+  }, [fire])
 
   const cancel = useCallback(() => {
     clear()
     callback.current = null
-  }, [])
+  }, [clear])
 
   useEffect(() => cancel, [cancel])
 

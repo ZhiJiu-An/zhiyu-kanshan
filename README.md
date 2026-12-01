@@ -25,7 +25,9 @@ src/preload     预加载脚本与渲染层 API 桥接
 src/renderer    渲染层：React 页面、store、Dexie 数据库
 src/shared      主进程与渲染层共享的类型与契约
 resources       应用图标（icon.icns / icon.ico / icon.png）
-scripts         端到端校验脚本
+build           macOS 公证所需的 entitlements
+scripts         端到端校验与发版辅助脚本
+tests/e2e       Playwright 冒烟测试
 openspec        规格与变更记录
 data/fixtures   演示模式快照（不入库，见下文）
 tools/zhihu-cli 知乎 CLI 二进制（不入库，见下文）
@@ -71,12 +73,18 @@ npm run dev:ui     # 仅启动浏览器预览（Vite）
 | `npm run lint` / `lint:fix` | Biome 代码检查 / 自动修复 |
 | `npm run format` | Biome 格式化 |
 | `npm test` | Vitest 单元测试 |
+| `npm run test:e2e` | 构建后跑 Electron 冒烟测试（Playwright，覆盖主窗口、页面切换、桌宠窗口） |
 | `npm run check` | typecheck + lint + test，提交前跑这一条 |
 | `npm run verify:persona` | 知识人格端到端校验 |
 | `npm run dev:ui` / `build:ui` | 仅渲染层的浏览器预览 / 构建 |
 | `npm run pack:mac` / `pack:win` | 打包 macOS / Windows 安装包（前置资源见下） |
+| `npm run checksums` | 为 `release/` 下的安装包生成 `SHA256SUMS.txt` |
 
-CI 配置在 `.github/workflows/ci.yml`，push 与 PR 时自动跑 `npm ci → typecheck → lint → test → build`。
+CI 配置在 `.github/workflows/ci.yml`，push 与 PR 时自动跑 `npm ci → typecheck → lint → test → build`。端到端测试需要图形环境，未纳入 CI，本地改动桌宠或主窗口时手动跑 `npm run test:e2e`。
+
+## 日志与崩溃排查
+
+主进程日志写入 `<userData>/logs/main.log`（macOS 为 `~/Library/Application Support/看山知隅/logs/main.log`），超过 2MB 自动轮转为 `main.1.log`。渲染层的未捕获异常经 `window.api.reportError` 汇入同一文件；界面渲染失败时会出现「这部分出了点问题」的兜底页，可直接重试或重新加载，不会白屏。
 
 ## 打包前置资源
 
@@ -91,7 +99,20 @@ CI 配置在 `.github/workflows/ci.yml`，push 与 PR 时自动跑 `npm ci → t
 ```bash
 npm run pack:mac   # 产物在 release/
 npm run pack:win
+npm run checksums  # 生成 release/SHA256SUMS.txt，随安装包一起分发
 ```
+
+## 签名与公证
+
+默认打出的包未签名：macOS 会被 Gatekeeper 拦下（右键「打开」可放行），Windows 会被 SmartScreen 提示。具备证书时用环境变量开启，无需改配置文件：
+
+| 平台 | 环境变量 |
+| --- | --- |
+| macOS 签名 | `CSC_LINK`（.p12 路径或 base64）、`CSC_KEY_PASSWORD` |
+| macOS 公证 | `APPLE_ID`、`APPLE_APP_SPECIFIC_PASSWORD`、`APPLE_TEAM_ID` |
+| Windows 签名 | `CSC_LINK`（.pfx 路径或 base64）、`CSC_KEY_PASSWORD` |
+
+macOS 已启用 `hardenedRuntime` 并通过 `build/entitlements.mac.plist` 放行 Electron 的 JIT 与子进程；三项公证凭据齐全时 electron-builder 会自动公证。
 
 ## 仓库不包含的内容
 

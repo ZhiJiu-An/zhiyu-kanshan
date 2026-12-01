@@ -9,6 +9,7 @@ import { classify } from './classify'
 import { loadConfig, saveConfig } from './config'
 import { fixtureAnswer, fixtureFavorites, fixtureGlobal, fixtureHot, fixtureSearch } from './fixtures'
 import { openExternalSafe } from './links'
+import { log } from './logger'
 import { AnswerArgs, ClassifyArgs, ConfigPatch, HotArgs, SearchArgs } from './schemas'
 import {
   hasLlmApiKey,
@@ -156,6 +157,15 @@ export function registerIpc(): void {
   ipcMain.handle(ipc.petShow, () => createPetWindow().showInactive())
   ipcMain.handle(ipc.petHide, () => getPetWindow()?.hide())
   ipcMain.handle(ipc.petVisible, () => !!getPetWindow()?.isVisible())
+
+  /** 渲染层上报的未捕获异常，统一落到主进程日志 */
+  ipcMain.handle(ipc.rendererError, (_e, raw) => {
+    const { scope, message, stack } = z
+      .object({ scope: z.string(), message: z.string(), stack: z.string() })
+      .parse(raw)
+    log.error(`renderer:${scope}`, message, stack)
+    return true
+  })
 
   /** 只允许打开 http(s) 链接，防止渲染层借 shell 执行别的协议 */
   ipcMain.handle(ipc.openExternal, async (_e, raw) => {

@@ -70,7 +70,8 @@ export default function DiscoverPage({ notify, initialSearch, focusTarget }: Dis
     }
   }, [prefs])
 
-  // 切换主题或重新搜索后回到第一页
+  // 切换主题或重新搜索后回到第一页；这三项只作为触发器，不在 effect 内读取
+  // biome-ignore lint/correctness/useExhaustiveDependencies: 触发式依赖，值变化即重置页码
   useEffect(() => {
     setPage(1)
   }, [feed.topic, feed.mode, feed.searched])
@@ -247,6 +248,8 @@ export default function DiscoverPage({ notify, initialSearch, focusTarget }: Dis
     tryFocus()
   }, [focusNonce, focusTarget?.url, tryFocus])
 
+  // 列表或加载状态变化后重新尝试定位待打开条目；tryFocus 读的是 ref，这里靠依赖触发
+  // biome-ignore lint/correctness/useExhaustiveDependencies: 触发式依赖，数据到达后重试定位
   useEffect(() => {
     tryFocus()
   }, [feed.items, feed.globalItems, feed.loading, feed.searching, tryFocus])

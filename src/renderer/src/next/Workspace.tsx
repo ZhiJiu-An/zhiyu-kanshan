@@ -152,6 +152,7 @@ export default function Workspace() {
   }, [refreshPetVisible])
 
   // [PET] 皮肤与偏好由主进程配置持有，浮宠与主窗口共享同一份
+  // biome-ignore lint/correctness/useExhaustiveDependencies: 启动时读一次主进程配置；patch 每次渲染重建，放进依赖会重复读取
   useEffect(() => {
     let alive = true
     ;(async () => {
@@ -322,6 +323,7 @@ export default function Workspace() {
     personaScroll.current = true
     setPetTab('性格')
   }
+  // biome-ignore lint/correctness/useExhaustiveDependencies: scrollToPersona 每次渲染重建；这里只按页签切换触发滚动
   useEffect(() => {
     if (petTab !== '性格' || !personaScroll.current) return
     personaScroll.current = false

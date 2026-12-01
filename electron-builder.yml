@@ -7,12 +7,20 @@ files:
   - out/**/*
   - package.json
 
-# 每个平台只带自己的 zhihu-cli，避免安装包里塞进另一个平台的二进制。
-# 单平台二进制缺失时，对应平台的打包会直接报错，比产出一个跑不起来的包更早暴露问题。
+# 签名与公证：
+#   - macOS 需要 Apple Developer 证书；CI 里用 CSC_LINK + CSC_KEY_PASSWORD 提供 .p12。
+#   - 公证在检测到 APPLE_ID / APPLE_APP_SPECIFIC_PASSWORD / APPLE_TEAM_ID 时自动执行，
+#     三者缺失则跳过公证（产物仍可用，但 Gatekeeper 会提示未验证）。
+#   - Windows 需要代码签名证书；用 CSC_LINK + CSC_KEY_PASSWORD 提供 .pfx 即自动签名。
+# 本地未配置证书时不影响打包，只是产物未签名。
 mac:
   category: public.app-category.productivity
   target: [dmg]
   icon: resources/icon.icns
+  hardenedRuntime: true
+  gatekeeperAssess: false
+  entitlements: build/entitlements.mac.plist
+  entitlementsInherit: build/entitlements.mac.plist
   extraResources:
     - from: data/fixtures
       to: fixtures

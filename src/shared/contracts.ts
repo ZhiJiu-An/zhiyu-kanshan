@@ -46,7 +46,9 @@ export const ipc = {
   /** 主进程 → 所有窗口：桌宠配置（皮肤 / 偏好）已变更 */
   configChanged: 'config:changed',
   // 系统
-  openExternal: 'shell:open'
+  openExternal: 'shell:open',
+  /** 渲染层上报未捕获异常，主进程写入日志 */
+  rendererError: 'log:renderer-error'
 } as const
 
 /** 热榜响应：主进程缓存命中时 fetchedAt 为首次拉取时间（ms） */

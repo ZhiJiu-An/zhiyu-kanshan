@@ -13,5 +13,12 @@
     "paths": { "@shared/*": ["src/shared/*"] },
     "noEmit": true
   },
-  "include": ["src/main/**/*", "src/preload/**/*", "src/shared/**/*", "electron.vite.config.ts"]
+  "include": [
+    "src/main/**/*",
+    "src/preload/**/*",
+    "src/shared/**/*",
+    "electron.vite.config.ts",
+    "playwright.config.ts",
+    "tests/**/*"
+  ]
 }

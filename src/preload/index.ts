@@ -135,7 +135,10 @@ const api = {
   /** 切换已保存的自定义模型（密钥统一来自 .env） */
   activateModel: (id: string) => ipcRenderer.invoke(ipc.activateModel, { id }),
   testLlm: (patch?: { llm?: { provider?: string; baseUrl?: string; model?: string; apiKey?: string } }) =>
-    ipcRenderer.invoke(ipc.llmTest, patch ?? {})
+    ipcRenderer.invoke(ipc.llmTest, patch ?? {}),
+  /** 渲染层未捕获异常上报，主进程写入日志文件 */
+  reportError: (payload: { scope: string; message: string; stack: string }) =>
+    ipcRenderer.invoke(ipc.rendererError, payload) as Promise<void>
 }
 
 contextBridge.exposeInMainWorld('api', api)

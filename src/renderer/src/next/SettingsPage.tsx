@@ -154,9 +154,9 @@ export default function SettingsPage({ s, patch, notify, snapshot, onImport, onR
   /** 已解析待确认的备份：非空时弹出「合并 / 替换」选择 */
   const [pending, setPending] = useState<ParsedBackup | null>(null)
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: 只读一次配置与额度，refreshBackend 每次渲染重建
   useEffect(() => {
     void refreshBackend()
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
   async function refreshBackend() {

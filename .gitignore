@@ -9,6 +9,11 @@ coverage/
 *.log
 npm-debug.log*
 
+# ---------- 端到端测试产物 ----------
+test-results/
+playwright-report/
+blob-report/
+
 # ---------- 打包产物 ----------
 release/
 *.tgz

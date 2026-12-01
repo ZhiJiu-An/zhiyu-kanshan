@@ -4,6 +4,7 @@ import { AVATAR_W, BOTTOM_PAD, PET_SIZES, type PetSide, type PetSizeMode, SIDE_P
 import { BrowserWindow, type Display, type Rectangle, screen } from 'electron'
 import { loadConfig, type PetPosition, saveConfig } from './config'
 import { openExternalSafe } from './links'
+import { log } from './logger'
 
 const DEV_URL = process.env.ELECTRON_RENDERER_URL
 let mainWindow: BrowserWindow | null = null
@@ -70,6 +71,11 @@ export function createMainWindow(): BrowserWindow {
     void openExternalSafe(url).catch(() => {})
     return { action: 'deny' }
   })
+
+  mainWindow.webContents.on('render-process-gone', (_e, details) => {
+    log.error('window:main:render-process-gone', details.reason, details.exitCode)
+  })
+  mainWindow.webContents.on('unresponsive', () => log.warn('window:main:unresponsive'))
 
   return mainWindow
 }
@@ -208,6 +214,9 @@ export function createPetWindow(): BrowserWindow {
   else petWindow.loadFile(target.file!)
 
   petWindow.on('ready-to-show', () => petWindow?.showInactive())
+  petWindow.webContents.on('render-process-gone', (_e, details) => {
+    log.error('window:pet:render-process-gone', details.reason, details.exitCode)
+  })
   petWindow.on('closed', () => {
     petWindow = null
     dragState = null

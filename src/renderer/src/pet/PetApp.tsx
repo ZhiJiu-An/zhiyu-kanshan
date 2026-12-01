@@ -238,6 +238,7 @@ export function PetApp() {
    * 主动冒一条没聊过的热榜。
    * 返回是否真的冒出来了：只有真的展示了才算用掉一次配额。
    */
+  // biome-ignore lint/correctness/useExhaustiveDependencies: 内部用的 clearTimers / reset / setStageSafe 每次渲染都会重建，放进依赖会无限重建；这里只依赖配置与评分
   const surface = useCallback(async (): Promise<boolean> => {
     if (stageRef.current !== 'idle' && stageRef.current !== 'teaser') return false
     const now = Date.now()
@@ -425,6 +426,7 @@ export function PetApp() {
   }, [])
 
   /** 浮宠右键「安静 30 分钟」：主进程已落盘 mutedUntil，这里只同步本地状态 */
+  // biome-ignore lint/correctness/useExhaustiveDependencies: 订阅只需挂载一次，reset 每次渲染重建，放进依赖会重复订阅
   useEffect(() => {
     const off = window.api.onPetMute(() => {
       setPetCfg((v) => ({ ...v, mutedUntil: Date.now() + 30 * 60_000 }))
@@ -497,6 +499,7 @@ export function PetApp() {
   }
 
   /** 兜底：在窗口外松手 / 窗口失焦时停止跟手 */
+  // biome-ignore lint/correctness/useExhaustiveDependencies: 全局拖拽监听只注册一次，内部函数通过 ref 读取最新状态
   useEffect(() => {
     const onStop = () => stopDragRef.current()
     const onMove = (e: MouseEvent) => {
