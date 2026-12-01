@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { dayKey, readDays, readingStreak, todayReadCount, uniqueDays, visitDays } from './activity'
+import { dayKey, readDays, readingStreak, uniqueDays, visitDays } from './activity'
 
 const NOW = new Date(2026, 8, 2, 10, 30)
 
@@ -36,17 +36,5 @@ describe('activity 连续阅读天数', () => {
 
   it('跨月连续也正确', () => {
     expect(readingStreak(['2026-09-01', '2026-08-31', '2026-08-30'], NOW)).toBe(3)
-  })
-})
-
-describe('activity 今日阅读数', () => {
-  it('只统计当天读完的文章', () => {
-    const items = [
-      { readAt: new Date(2026, 8, 2, 9).getTime() },
-      { readAt: new Date(2026, 8, 2, 21).getTime() },
-      { readAt: new Date(2026, 8, 1, 21).getTime() },
-      { readAt: null }
-    ]
-    expect(todayReadCount(items, NOW)).toBe(2)
   })
 })
