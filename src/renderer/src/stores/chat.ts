@@ -8,7 +8,9 @@
 import type { ChatTurn, LlmChatResult } from '@shared/contracts'
 import { create } from 'zustand'
 import { type ChatMessage, type Conversation, db } from '@/db'
-import { buildContext } from '@/lib/petPrompt'
+import { loadPersona } from '@/lib/persona'
+import { loadPersonaVoice } from '@/lib/personaVoice'
+import { buildContext, type VoiceContext } from '@/lib/petPrompt'
 
 export type SendResult = 'ok' | 'empty' | 'busy' | 'missing'
 
@@ -52,6 +54,12 @@ async function currentModel(): Promise<string> {
   } catch {
     return ''
   }
+}
+
+/** 每次发送读一次说话风格：设置页改完不用重启，生成中也不会来源漂移 */
+async function readVoice(): Promise<VoiceContext> {
+  const [setting, persona] = await Promise.all([loadPersonaVoice(), loadPersona()])
+  return { setting, persona }
 }
 
 export const useChat = create<ChatState>((set, get) => {
@@ -220,7 +228,7 @@ export const useChat = create<ChatState>((set, get) => {
       if (!conv) return 'missing'
 
       const history = get().messages
-      const turns = buildContext(history, text)
+      const turns = buildContext(history, text, undefined, await readVoice())
       const now = Date.now()
       const user: ChatMessage = {
         id: uid('m'),
@@ -271,7 +279,7 @@ export const useChat = create<ChatState>((set, get) => {
       const rest = get().messages.filter((m) => m.id !== assistantId)
       const placeholder: ChatMessage = { ...failed, content: '', status: 'streaming', error: undefined }
       set({ messages: [...rest, placeholder] })
-      await generate(placeholder.id, buildContext(rest))
+      await generate(placeholder.id, buildContext(rest, undefined, undefined, await readVoice()))
       return 'ok'
     }
   }

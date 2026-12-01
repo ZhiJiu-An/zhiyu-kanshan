@@ -25,6 +25,7 @@ export type KvRow = { key: string; value: unknown; at: number }
  * - petPrefs.disliked  用户真实表达过的偏好，重建不了
  * - petCelebratedLevel 不带走会在导入后把历史等级重新庆祝一遍
  * - knowledgePersona   pending 里存着主人格 3 天防抖进度，丢了人格判定回退
+ * - personaVoice       用户手写的说话风格，重建不了
  *
  * 刻意排除：
  * - hot / petSeen              接口缓存与其附属状态，跨机注入即过期数据
@@ -37,7 +38,8 @@ export const BACKUP_KV_KEYS = [
   'petEnergy',
   'petPrefs.disliked',
   'petCelebratedLevel',
-  'knowledgePersona'
+  'knowledgePersona',
+  'personaVoice'
 ] as const
 
 /** 绝不能写入目标库的键，即使备份文件里被人为塞了进来 */

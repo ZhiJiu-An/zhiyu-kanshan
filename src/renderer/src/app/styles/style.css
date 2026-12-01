@@ -323,3 +323,17 @@
 .confirm-dialog .modal-icon{background:#fdf1ee;color:#c0695a}
 .button.danger-solid{background:#c0563f;border-color:#c0563f;color:#fff;box-shadow:0 4px 9px #c0563f1f}
 .button.danger-solid:hover{background:#ab4a35;border-color:#ab4a35;color:#fff}
+
+/* 伙伴设置：说话风格 */
+.voice-panel{border-top:1px solid #eef1f6;margin-top:22px;padding-top:18px}
+.voice-source{display:inline-flex;background:#f4f6fa;border-radius:9px;padding:3px;gap:2px;margin:6px 0 12px}
+.voice-source button{padding:7px 14px;border-radius:7px;font-size:var(--fs-aux);color:#7a8698;background:none;border:0}
+.voice-source button.active{background:#fff;color:#4269dc;font-weight:500;box-shadow:0 1px 4px #273e5914}
+.voice-field{display:block;margin-bottom:12px;position:relative}
+.voice-field>span{display:flex;flex-direction:column;gap:2px;font-size:var(--fs-body);color:#3c4654;margin-bottom:6px}
+.voice-field small{font-size:var(--fs-micro);color:#9aa3b0}
+.voice-field textarea{width:100%;box-sizing:border-box;resize:vertical;min-height:64px;padding:10px 12px 22px;border:1px solid #e2e7ee;border-radius:8px;font:inherit;font-size:var(--fs-aux);line-height:1.7;color:#3c4654;background:#fff}
+.voice-field textarea:focus{outline:none;border-color:#b9c8ee;box-shadow:0 0 0 3px #4269dc14}
+.voice-counter{position:absolute;right:10px;bottom:7px;font-style:normal;font-size:var(--fs-micro);color:#a6aeba}
+.voice-preview{margin-top:16px;padding:12px 14px;background:#f7f9fc;border-radius:9px}
+.voice-preview ul{margin:8px 0 0;padding-left:18px;display:flex;flex-direction:column;gap:6px;color:#5d6878;font-size:var(--fs-aux);line-height:1.7}

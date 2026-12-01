@@ -132,6 +132,7 @@ describe('collectBackup', () => {
       { key: 'knowledgePersona', value: { main: null }, at: 1 },
       { key: 'petPrefs.disliked', value: [], at: 1 },
       { key: 'petCelebratedLevel', value: 3, at: 1 },
+      { key: 'personaVoice', value: { source: 'custom', style: '短句', avoid: '', updatedAt: 1 }, at: 1 },
       { key: 'hot', value: { items: [] }, at: 1 },
       { key: 'petSeen', value: [], at: 1 },
       { key: 'petRhythm', value: {}, at: 1 }
@@ -139,7 +140,13 @@ describe('collectBackup', () => {
 
     const keys = (await collectBackup({})).db.kv.map((r) => r.key).sort()
 
-    expect(keys).toEqual(['knowledgePersona', 'petCelebratedLevel', 'petEnergy', 'petPrefs.disliked'])
+    expect(keys).toEqual([
+      'knowledgePersona',
+      'personaVoice',
+      'petCelebratedLevel',
+      'petEnergy',
+      'petPrefs.disliked'
+    ])
   })
 
   it('绝不导出迁移标记，否则目标机器会跳过自己的旧数据迁移', async () => {
@@ -261,6 +268,7 @@ describe('applyBackup', () => {
     fake.kv.seed([
       { key: 'legacyCardsMigrated', value: true, at: 1 },
       { key: 'petEnergy', value: { earned: 9 }, at: 1 },
+      { key: 'personaVoice', value: { source: 'custom', style: '旧', avoid: '', updatedAt: 1 }, at: 1 },
       { key: 'hot', value: { items: [1] }, at: 1 }
     ])
 
@@ -270,6 +278,24 @@ describe('applyBackup', () => {
     expect(keys).toContain('legacyCardsMigrated')
     expect(keys).toContain('hot')
     expect(keys).not.toContain('petEnergy')
+    expect(keys).not.toContain('personaVoice')
+  })
+
+  it('自定义说话风格随备份往返恢复', async () => {
+    const voice = { source: 'custom', style: '像朋友聊天', avoid: '别总结', updatedAt: 9 }
+    await applyBackup(payload({ kv: [{ key: 'personaVoice', value: voice, at: 9 }] }), 'replace')
+
+    const row = (await fake.kv.toArray()).find((r) => r.key === 'personaVoice')
+    expect(row?.value).toEqual(voice)
+  })
+
+  it('不含 personaVoice 的旧备份导入不报错，按未设置处理', async () => {
+    fake.kv.seed([{ key: 'petEnergy', value: { earned: 2 }, at: 1 }])
+
+    await expect(applyBackup(payload(), 'merge')).resolves.toBeTruthy()
+
+    const keys = (await fake.kv.toArray()).map((r) => r.key)
+    expect(keys).toEqual(['petEnergy'])
   })
 })
 

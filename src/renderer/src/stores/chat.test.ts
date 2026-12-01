@@ -45,6 +45,24 @@ const fake = vi.hoisted(() => {
   return {
     conversations: new FakeTable(),
     messages: new FakeTable(),
+    cards: { toArray: async () => [] },
+    kv: (() => {
+      const rows = new Map<string, Row>()
+      return {
+        async get(key: string) {
+          return rows.get(key)
+        },
+        async put(row: Row) {
+          rows.set(String(row.key), row)
+        },
+        async delete(key: string) {
+          rows.delete(key)
+        },
+        clear() {
+          rows.clear()
+        }
+      }
+    })(),
     transaction: async (...args: unknown[]) => {
       const fn = args[args.length - 1] as () => Promise<void>
       return fn()
@@ -95,6 +113,7 @@ const seed = (conversationId: string, count: number) => {
 beforeEach(() => {
   fake.conversations.clear()
   fake.messages.clear()
+  fake.kv.clear()
   chunkHandlers.clear()
   lastMessages = []
   impl = async () => ({ ok: true })
@@ -143,6 +162,25 @@ describe('上下文', () => {
   it('空输入不发送', async () => {
     expect(await useChat.getState().sendMessage('   ')).toBe('empty')
     expect(lastMessages).toHaveLength(0)
+  })
+
+  it('说话风格变化只影响后续请求', async () => {
+    await fake.kv.put({
+      key: 'personaVoice',
+      value: { source: 'custom', style: '像朋友聊天', avoid: '', updatedAt: 1 },
+      at: 1
+    })
+    await useChat.getState().sendMessage('第一问')
+    expect(lastMessages[0].content).toContain('像朋友聊天')
+
+    await fake.kv.put({
+      key: 'personaVoice',
+      value: { source: 'custom', style: '像同事沟通', avoid: '', updatedAt: 2 },
+      at: 2
+    })
+    await useChat.getState().sendMessage('第二问')
+    expect(lastMessages[0].content).toContain('像同事沟通')
+    expect(lastMessages[0].content).not.toContain('像朋友聊天')
   })
 })
 

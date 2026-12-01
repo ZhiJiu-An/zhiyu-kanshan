@@ -6,6 +6,7 @@ import type { PetReminders } from '@shared/petConfig'
 import { Utensils, Zap } from 'lucide-react'
 import { type Energy, energyLeft, SATIETY_MAX } from '@/lib/petEnergy'
 import type { BackendConfig, LocalSettings, PetPrefPatch } from './types'
+import { PersonaVoicePanel } from './PersonaVoicePanel'
 
 interface Props {
   s: LocalSettings
@@ -155,6 +156,8 @@ export function PetSettingsPanel({ s, patch, setPref, cfg, energy, onTogglePet, 
           </button>
         </div>
       )}
+
+      <PersonaVoicePanel />
     </section>
   )
 }
