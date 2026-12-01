@@ -1,4 +1,4 @@
-import type { KnowledgeCard, QuotaItem, ReadingItem } from '@shared/types'
+import type { KnowledgeCard, QuotaItem, ReadingItem, TodoItem } from '@shared/types'
 import Dexie, { type Table } from 'dexie'
 
 export interface AuditRow {
@@ -22,6 +22,7 @@ export class ZhiYuDB extends Dexie {
   kv!: Table<{ key: string; value: unknown; at: number }, string>
   readingItems!: Table<ReadingItem, string>
   visits!: Table<VisitRow, string>
+  todos!: Table<TodoItem, string>
 
   constructor() {
     super('kanshan-zhiyu')
@@ -47,6 +48,16 @@ export class ZhiYuDB extends Dexie {
       kv: 'key',
       readingItems: 'id, url, addedAt, readAt',
       visits: 'day'
+    })
+    // v4 只新增今日待办表，v1–v3 表结构保持不变
+    this.version(4).stores({
+      cards: 'id, baseId, createdAt, *tags',
+      quota: 'APIID, date',
+      audit: '++id, at, action',
+      kv: 'key',
+      readingItems: 'id, url, addedAt, readAt',
+      visits: 'day',
+      todos: 'id, day, remindAt'
     })
   }
 }

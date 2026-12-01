@@ -1,10 +1,28 @@
 import type { ClassifyResult } from '@shared/contracts'
-import type { KnowledgeBaseId, KnowledgeCard, QuotaItem, ReadingItem, ReadingSource } from '@shared/types'
+import type {
+  KnowledgeBaseId,
+  KnowledgeCard,
+  QuotaItem,
+  ReadingItem,
+  ReadingSource,
+  TodoItem
+} from '@shared/types'
 import { create } from 'zustand'
 import { db, type VisitRow } from '@/db'
 import { dayKey } from '@/lib/activity'
 import { type Persona, loadPersona as readPersona, schedulePersonaRefresh } from '@/lib/persona'
 import { earnEnergy } from '@/lib/petEnergy'
+import {
+  createTodo,
+  nextOrder,
+  orderBetween,
+  historyTodos as pickHistory,
+  renumberTodos,
+  sortTodos,
+  todayKey,
+  moveTodoToToday as toToday
+} from '@/lib/todo'
+import { applyDemoTodos } from '@/lib/todoDemo'
 
 type Page = 'discover' | 'library' | 'persona' | 'settings'
 
@@ -46,6 +64,33 @@ interface AppState {
   loadVisits: () => Promise<void>
   /** 今日打卡；同一天重复调用不增加记录，返回是否为新打卡 */
   checkInToday: () => Promise<boolean>
+
+  /** 今日待办：全部是用户（或演示模式）写入的真实记录 */
+  todos: TodoItem[]
+  loadTodos: () => Promise<void>
+  /** 新增待办；空标题返回 false */
+  addTodo: (title: string) => Promise<boolean>
+  toggleTodo: (id: string) => Promise<void>
+  removeTodo: (id: string) => Promise<void>
+  /** 就地改标题；空标题返回 false */
+  editTodo: (id: string, title: string) => Promise<boolean>
+  /**
+   * 拖动排序：把 movedId 放到 prevId 与 nextId 之间（null 表示落在首尾）。
+   * 缝隙压没时自动整表重编号。
+   */
+  reorderTodos: (movedId: string, prevId: string | null, nextId: string | null) => Promise<void>
+  /** 往期未完成待办（今天以前），仅在管理面板打开时加载 */
+  historyTodos: TodoItem[]
+  loadHistoryTodos: () => Promise<void>
+  /** 把一条往期待办挪到今天；提醒时刻一并清空 */
+  moveTodoToToday: (id: string) => Promise<void>
+  /**
+   * 设置或清除提醒时刻（ms，null 为清除）。
+   * 早于当前时间的时刻会被拒绝，返回 'past'。
+   */
+  setTodoRemind: (id: string, remindAt: number | null) => Promise<'ok' | 'past' | 'missing'>
+  /** 标记已提醒，保证每条每天只提醒一次 */
+  markTodoReminded: (id: string) => Promise<void>
 
   persona: Persona | null
   loadPersona: () => Promise<void>
@@ -191,6 +236,101 @@ export const useApp = create<AppState>((set, get) => ({
     return true
   },
 
+  todos: [],
+  loadTodos: async () => {
+    const rows = await db.todos.where('day').equals(todayKey()).toArray()
+    set({ todos: sortTodos(rows) })
+  },
+  addTodo: async (title) => {
+    const text = title.trim()
+    if (!text) return false
+    const item = createTodo(text, Date.now(), nextOrder(get().todos))
+    await db.todos.put(item)
+    set({ todos: sortTodos([...get().todos, item]) })
+    return true
+  },
+  toggleTodo: async (id) => {
+    const cur = get().todos.find((t) => t.id === id)
+    if (!cur) return
+    const next: TodoItem = { ...cur, done: !cur.done, doneAt: cur.done ? null : Date.now() }
+    await db.todos.put(next)
+    set({ todos: sortTodos(get().todos.map((t) => (t.id === id ? next : t))) })
+  },
+  removeTodo: async (id) => {
+    await db.todos.delete(id)
+    set({
+      todos: get().todos.filter((t) => t.id !== id),
+      historyTodos: get().historyTodos.filter((t) => t.id !== id)
+    })
+  },
+  editTodo: async (id, title) => {
+    const text = title.trim()
+    if (!text) return false
+    const cur = get().todos.find((t) => t.id === id)
+    if (!cur) return false
+    const next: TodoItem = { ...cur, title: text }
+    await db.todos.put(next)
+    set({
+      todos: get().todos.map((t) => (t.id === id ? next : t)),
+      historyTodos: get().historyTodos.map((t) => (t.id === id ? next : t))
+    })
+    return true
+  },
+  reorderTodos: async (movedId, prevId, nextId) => {
+    const list = sortTodos(get().todos)
+    const moved = list.find((t) => t.id === movedId)
+    if (!moved) return
+    const prev = prevId ? (list.find((t) => t.id === prevId) ?? null) : null
+    const next = nextId ? (list.find((t) => t.id === nextId) ?? null) : null
+    const order = orderBetween(prev, next)
+    if (order !== null) {
+      const updated: TodoItem = { ...moved, order }
+      await db.todos.put(updated)
+      set({ todos: sortTodos(list.map((t) => (t.id === movedId ? updated : t))) })
+      return
+    }
+    // 缝隙压到小于 1：按拖动后的顺序整表重编号，一次事务写回
+    const rest = list.filter((t) => t.id !== movedId)
+    const at = next ? rest.findIndex((t) => t.id === next.id) : rest.length
+    const inserted = [...rest.slice(0, at), moved, ...rest.slice(at)]
+    const renumbered = renumberTodos(inserted)
+    await db.todos.bulkPut(renumbered)
+    set({ todos: renumbered })
+  },
+  historyTodos: [],
+  loadHistoryTodos: async () => {
+    const all = await db.todos.toArray()
+    set({ historyTodos: pickHistory(all) })
+  },
+  moveTodoToToday: async (id) => {
+    const row = await db.todos.get(id)
+    if (!row) return
+    const moved = toToday(row, nextOrder(get().todos))
+    await db.todos.put(moved)
+    set({
+      todos: sortTodos([...get().todos, moved]),
+      historyTodos: get().historyTodos.filter((t) => t.id !== id)
+    })
+  },
+  setTodoRemind: async (id, remindAt) => {
+    const cur = get().todos.find((t) => t.id === id)
+    if (!cur) return 'missing'
+    // 已经过去的时刻不接受：今天不会再触发，设了等于没设
+    if (remindAt !== null && remindAt <= Date.now()) return 'past'
+    // 重设提醒时间等于给它一次新的提醒机会
+    const next: TodoItem = { ...cur, remindAt, remindedAt: null }
+    await db.todos.put(next)
+    set({ todos: get().todos.map((t) => (t.id === id ? next : t)) })
+    return 'ok'
+  },
+  markTodoReminded: async (id) => {
+    const cur = await db.todos.get(id)
+    if (!cur || cur.remindedAt !== null) return
+    const next: TodoItem = { ...cur, remindedAt: Date.now() }
+    await db.todos.put(next)
+    set({ todos: get().todos.map((t) => (t.id === id ? next : t)) })
+  },
+
   persona: null,
   loadPersona: async () => {
     set({ persona: await readPersona() })
@@ -220,5 +360,8 @@ export const useApp = create<AppState>((set, get) => ({
     const next = !get().demoMode
     await window.api.setConfig({ demoMode: next })
     set({ demoMode: next })
+    // 演示模式下补示例待办，关闭时只清理示例
+    await applyDemoTodos(next)
+    await get().loadTodos()
   }
 }))

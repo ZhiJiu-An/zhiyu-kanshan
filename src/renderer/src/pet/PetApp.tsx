@@ -8,7 +8,7 @@ import {
   type PetReminders
 } from '@shared/petConfig'
 import { AVATAR_W, BOTTOM_PAD, SIDE_PAD } from '@shared/petLayout'
-import type { GlobalSearchItem, KnowledgeBaseId, SearchItem, SearchScope } from '@shared/types'
+import type { GlobalSearchItem, KnowledgeBaseId, SearchItem, SearchScope, TodoItem } from '@shared/types'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { db } from '@/db'
 import { buildCard } from '@/lib/card'
@@ -19,10 +19,11 @@ import { type Energy, earnEnergy, energyLeft, feedOnce, loadEnergy, SATIETY_MAX 
 import { isSaved, markDisliked, pickNext, readHot } from '@/lib/petFeed'
 import { canSurface, inQuietHours, loadRhythm, recordSurface, waitForNext } from '@/lib/petRhythm'
 import { levelFromEarned } from '@/lib/petSnapshot'
+import { dueTodos, snoozeTodo, timestampToClock, todayKey } from '@/lib/todo'
 import { usePausableTimeout } from '@/lib/usePausableTimeout'
-import { CardBubble, ListBubble, SearchBubble } from './PetBubbles'
 import { PetAvatar } from './PetAvatar'
 import { Btn, Head, Title } from './PetBubbleParts'
+import { CardBubble, ListBubble, SearchBubble } from './PetBubbles'
 import { PetMenu, type PetMenuActions } from './PetMenu'
 import {
   baseName,
@@ -37,6 +38,9 @@ import {
   shuffle
 } from './petModel'
 import { PET_STYLE } from './petStyle'
+
+/** 待办闹钟「稍后再说」的顺延时长 */
+const SNOOZE_MS = 5 * 60_000
 
 export function PetApp() {
   const [pose, setPose] = useState<PetState>('idle')
@@ -61,7 +65,8 @@ export function PetApp() {
     mutedUntil: null as number | null,
     quietHours: { ...DEFAULT_QUIET_HOURS } as PetQuietHours,
     reminders: 'low' as PetReminders,
-    reduced: false
+    reduced: false,
+    todoReminder: true
   })
   const [side, setSide] = useState<'left' | 'right'>('right')
   const [reason, setReason] = useState('')
@@ -70,6 +75,8 @@ export function PetApp() {
   const [micro, setMicro] = useState<'' | 'sway' | 'look' | 'hop'>('')
   const [celebrating, setCelebrating] = useState(false)
   const [menuOpen, setMenuOpen] = useState(false)
+  /** 当前正在提醒的待办 */
+  const [todoItem, setTodoItem] = useState<TodoItem | null>(null)
 
   const stageRef = useRef<Stage>('idle')
   const closeMenuRef = useRef<() => void>(() => {})
@@ -134,6 +141,7 @@ export function PetApp() {
     setQuery('')
     setReason('')
     setMicro('')
+    setTodoItem(null)
     setStageSafe('idle')
     setPose(celebratingRef.current ? 'growing' : 'idle')
   }
@@ -241,6 +249,70 @@ export function PetApp() {
     }
   }, [surface, petCfg])
 
+  /**
+   * 待办提醒：30 秒轮询当天到期的待办。
+   *
+   * 与内容推荐的区别（见 design 决策 4）：
+   * - 不占用 petRhythm 配额，也不调用 recordSurface()：待办是用户自己定的约定，
+   *   不该因为「今天热榜已经冒过 3 次」而收不到；
+   * - 专注模式 / 降低打扰 / 安静时段是给「主动冒泡」用的闸，这里一律不过：
+   *   用户既然给一条待办定了闹钟，就是希望到点被叫到，与推送内容无关；
+   * - 唯一的开关是设置里的「待办提醒」；关掉后不再冒泡，也不消账；
+   * - 超过 MISS_MS 的直接标记 remindedAt 跳过，避免开机被一串旧提醒淹没。
+   *
+   * 用轮询而非 setTimeout：桌宠可能在设定提醒之后才启动，系统也可能休眠，
+   * 轮询对这些情况天然免疫，30 秒精度对「提醒做事」足够。
+   */
+  useEffect(() => {
+    if (!petCfg.todoReminder) return
+    let alive = true
+
+    const tick = async () => {
+      if (!alive) return
+      // 桌宠被收起时窗口不可见，气泡没有落点；不消账，唤出后仍在有效期内会重新判断
+      if (document.visibilityState === 'hidden') return
+      const now = Date.now()
+      const all = await db.todos.where('day').equals(todayKey(now)).toArray()
+      if (!alive) return
+      const { due, expired } = dueTodos(all, now)
+
+      // 错过太久的不补发，直接消账
+      for (const t of expired) {
+        await db.todos.put({ ...t, remindedAt: now })
+      }
+      if (!alive || !due.length) return
+
+      // 正在聊别的就等下一轮，不打断当前气泡；这条留着下次再提醒
+      if (stageRef.current !== 'idle') return
+
+      const next = due[0]
+      // 先消账再冒泡，保证桌宠重启也不会重复提醒同一条
+      await db.todos.put({ ...next, remindedAt: Date.now() })
+      if (!alive) return
+      clearTimers()
+      setTodoItem(next)
+      setStageSafe('todo')
+      setPose('waiting')
+      hold.start(45_000, () => {
+        if (stageRef.current === 'todo') reset()
+      })
+    }
+
+    const id = window.setInterval(() => void tick(), 30_000)
+    void tick()
+    // 唤出窗口后立刻判断一次，不用等下一个 30 秒
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') void tick()
+    }
+    document.addEventListener('visibilitychange', onVisible)
+    return () => {
+      alive = false
+      window.clearInterval(id)
+      document.removeEventListener('visibilitychange', onVisible)
+    }
+    // biome-ignore lint/correctness/useExhaustiveDependencies: clearTimers / reset / setStageSafe 每次渲染都会重建，放进依赖会无限重建
+  }, [hold, petCfg])
+
   /** 气泡出现就放大窗口，收起就缩回只包住桌宠；同时拿回形象该靠哪一边 */
   useEffect(() => {
     let alive = true
@@ -272,7 +344,8 @@ export function PetApp() {
           mutedUntil: typeof p.mutedUntil === 'number' ? p.mutedUntil : null,
           quietHours: normalizeQuietHours(p.quietHours),
           reminders: normalizeReminders(p.reminders),
-          reduced: p.reduced === true
+          reduced: p.reduced === true,
+          todoReminder: p.todoReminder !== false
         }))
       }
       const e = await loadEnergy()
@@ -310,7 +383,8 @@ export function PetApp() {
             : {}),
         ...(p.quietHours ? { quietHours: normalizeQuietHours(p.quietHours) } : {}),
         ...(typeof p.reminders === 'string' ? { reminders: normalizeReminders(p.reminders) } : {}),
-        ...(typeof p.reduced === 'boolean' ? { reduced: p.reduced } : {})
+        ...(typeof p.reduced === 'boolean' ? { reduced: p.reduced } : {}),
+        ...(typeof p.todoReminder === 'boolean' ? { todoReminder: p.todoReminder } : {})
       }))
     })
     return () => off()
@@ -1002,6 +1076,43 @@ export function PetApp() {
               <Btn onClick={() => void surface()}>换一条</Btn>
               <Btn ghost onClick={() => void dislikeCurrent()}>
                 不喜欢
+              </Btn>
+            </div>
+          </>
+        )}
+
+        {/* 待办到点：用户自己定的约定，不占内容推荐配额 */}
+        {stage === 'todo' && todoItem && (
+          <>
+            <Head text="待办提醒" extra={timestampToClock(todoItem.remindAt ?? Date.now())} />
+            <Title>{todoItem.title}</Title>
+            <div style={{ display: 'flex', gap: 6, marginTop: 8 }}>
+              <Btn
+                primary
+                onClick={() => {
+                  void (async () => {
+                    const cur = await db.todos.get(todoItem.id)
+                    if (cur) await db.todos.put({ ...cur, done: true, doneAt: Date.now() })
+                    // 复用「本地库变了，请重读」通道，让主窗口同步勾选状态
+                    await window.api.notifySaved().catch(() => {})
+                    setPose('growing')
+                    say('完成啦，真棒！')
+                  })()
+                }}
+              >
+                完成
+              </Btn>
+              <Btn
+                ghost
+                onClick={() => {
+                  void (async () => {
+                    const cur = await db.todos.get(todoItem.id)
+                    if (cur) await db.todos.put(snoozeTodo(cur, SNOOZE_MS))
+                    say('好，5 分钟后再叫你')
+                  })()
+                }}
+              >
+                5 分钟后再说
               </Btn>
             </div>
           </>

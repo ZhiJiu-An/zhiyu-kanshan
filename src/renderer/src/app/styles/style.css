@@ -148,3 +148,105 @@
 .model-item-actions .button{padding:6px 11px;font-size:var(--fs-aux)}
 .model-form{margin-top:14px;padding:2px 16px 16px;border:1px solid #e3eaf5;border-radius:12px;background:#fbfcfe}
 @media(max-width:760px){.settings-layout{grid-template-columns:1fr}.settings-nav{position:static;flex-direction:row;overflow-x:auto;gap:6px;padding:6px}.settings-nav button{flex:0 0 auto;width:auto;align-items:center;padding:8px 12px}.settings-nav button small{display:none}.settings-nav button>svg{width:15px;height:15px;margin-top:0}.settings-content{gap:16px}.model-item{flex-wrap:wrap}.model-item-actions{width:100%;justify-content:flex-end}}
+
+/* 今日待办：内置项与用户项的分区、提醒与删除按钮、新增输入行 */
+.todo-divider{height:1px;background:var(--line);margin:4px 0}
+.todo-row{gap:9px}
+.todo-row .task-check{background:none;padding:0;cursor:pointer;color:inherit}
+.todo-title{flex:1;min-width:0;display:flex;align-items:center;gap:6px;font-size:var(--fs-body);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.todo-title.is-done{color:#a7b0bd;text-decoration:line-through}
+.todo-remind{display:inline-flex;align-items:center;gap:2px;flex:none;color:#4269dc;font-size:var(--fs-micro)}
+.todo-icon{flex:none;display:grid;place-items:center;width:22px;height:22px;border:0;border-radius:6px;background:transparent;color:#a7b0bd;cursor:pointer;transition:background .12s,color .12s}
+.todo-icon:hover{background:#f2f6ff;color:#4269dc}
+.todo-danger:hover{background:#fdf3f0;color:#c0563f}
+.todo-time{flex:none;width:96px;font:inherit;font-size:var(--fs-micro);padding:2px 4px;border:1px solid #dce2eb;border-radius:6px}
+.todo-add{display:flex;align-items:center;gap:7px;padding-top:10px}
+.todo-add input{flex:1;min-width:0;font:inherit;font-size:var(--fs-body);padding:7px 10px;border:1px solid #dce2eb;border-radius:9px;background:#fafbfd}
+.todo-add input:focus{border-color:#4269dc;background:#fff;outline:none;box-shadow:0 0 0 3px rgba(66,105,220,.12)}
+.todo-add button{flex:none;display:grid;place-items:center;width:30px;height:30px;border:0;border-radius:9px;background:#4269dc;color:#fff;cursor:pointer}
+.todo-add button:disabled{background:#dce2eb;cursor:not-allowed}
+
+/* 今日待办：拖拽排序、就地编辑、演示标记与管理面板 */
+.todo-list{display:flex;flex-direction:column}
+.todo-list{display:flex;flex-direction:column;gap:1px}
+.todo-row{padding:10px 8px;border-radius:10px;transition:background .12s,box-shadow .12s}
+.todo-row:hover{background:#f7f9ff}
+.todo-row.is-dragging{opacity:.45}
+.todo-row.is-drop{box-shadow:inset 0 2px 0 #4269dc}
+.todo-grip{flex:none;display:grid;place-items:center;width:12px;color:#c3cbd8;cursor:grab;opacity:0;transition:opacity .12s,color .12s}
+.todo-row:hover .todo-grip{opacity:1;color:#8a97ab}
+.todo-row.is-done .todo-grip{opacity:0;cursor:default}
+.todo-row .todo-title{flex:1;min-width:0;font-size:var(--fs-body);color:#3d4a68}
+.todo-row .todo-remind{display:inline-flex;align-items:center;gap:2px;flex:none;color:#4269dc;font-size:var(--fs-micro);margin:0}
+.todo-row .todo-demo{display:inline-flex;align-items:center;flex:none;margin:0;padding:0 5px;border-radius:5px;background:#eef3ff;color:#6b83c9;font-size:var(--fs-micro)}
+.todo-edit{flex:1;min-width:0;font:inherit;font-size:var(--fs-body);padding:5px 9px;border:1px solid #4269dc;border-radius:8px;background:#fff;outline:none;box-shadow:0 0 0 3px rgba(66,105,220,.12)}
+.todo-drop-end{margin:8px 0 2px;padding:10px;border:1px dashed #c8d3ea;border-radius:9px;background:#fafbff;text-align:center;color:#93a1b8;font-size:var(--fs-micro)}
+.todo-empty{display:flex;align-items:flex-start;gap:11px;padding:18px 14px;margin:4px 0 2px;border:1px dashed #e2e7ee;border-radius:12px;background:#fbfcfe;color:#8a97ab}
+.todo-empty-icon{flex:none;display:grid;place-items:center;width:30px;height:30px;border-radius:9px;background:#eef3ff;color:#6b83c9}
+.todo-empty strong{display:block;font-size:var(--fs-aux);color:#5e6876;font-weight:600;margin-bottom:3px}
+.todo-empty p{margin:0;font-size:var(--fs-micro);line-height:1.7}
+.goal-progress{height:4px;margin:8px 0 0;background:#eef1f7;border-radius:20px;overflow:hidden}
+.goal-progress i{display:block;height:100%;border-radius:20px;background:linear-gradient(90deg,#6f8ee6,#4269dc);transition:width .35s}
+.goal-bottom{justify-content:space-between;border-top:0;padding:10px 0 13px;margin-top:4px}
+.goal-stat{display:inline-flex;align-items:center;gap:6px}
+.goal-stat b{color:#4269dc;font-weight:600}
+.todo-manage{display:inline-flex;align-items:center;gap:4px;border:1px solid #e6e9ee;background:#fff;color:#7a86a0;font-size:var(--fs-micro);cursor:pointer;padding:4px 9px;border-radius:20px;box-shadow:0 1px 2px #2b35500a;transition:background .12s,border-color .12s,color .12s}
+.todo-manage:hover{background:#f7f9ff;border-color:#cfdcf7;color:#4269dc}
+/* 待办管理面板：标题区、进度、快速添加、分组清单 */
+.todo-sheet{width:min(620px,94vw);max-height:86vh;padding:0;border-radius:20px;overflow:hidden;display:flex;flex-direction:column}
+.sheet-head{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;padding:24px 24px 14px;background:linear-gradient(180deg,#f7f9ff 0%,#fff 100%)}
+.sheet-head h2{margin:6px 0 4px;font-size:19px;line-height:1.5;color:#2b3550}
+.sheet-summary{margin:0;color:#8a97ab;font-size:var(--fs-aux)}
+.sheet-close{flex:none;display:grid;place-items:center;width:28px;height:28px;border:0;border-radius:8px;background:#fff;color:#9aa5b8;cursor:pointer;box-shadow:0 1px 3px #2b355014}
+.sheet-close:hover{background:#eef3ff;color:#4269dc}
+.sheet-progress{height:4px;background:#eef1f7;margin:0 24px;border-radius:20px;overflow:hidden}
+.sheet-progress i{display:block;height:100%;background:linear-gradient(90deg,#6f8ee6,#4269dc);border-radius:20px;transition:width .35s}
+.sheet-body{overflow-y:auto;flex:1}
+.sheet-composer{display:flex;gap:9px;padding:16px 24px 12px;position:sticky;top:0;background:#fff;z-index:2}
+.sheet-composer input{flex:1;min-width:0;font:inherit;font-size:var(--fs-body);padding:10px 13px;border:1px solid #e2e7ee;border-radius:10px;background:#fafbfd}
+.sheet-composer input:focus{border-color:#4269dc;background:#fff;outline:none;box-shadow:0 0 0 3px rgba(66,105,220,.12)}
+.sheet-composer .button{padding:9px 15px}
+.sheet-composer .button:disabled{opacity:.55;cursor:not-allowed;box-shadow:none;transform:none}
+.sheet-section{padding:8px 24px 14px;border-top:1px solid #f4f6fa}
+.sheet-title{display:flex;align-items:center;gap:8px;padding:10px 0 8px;font-size:var(--fs-aux);font-weight:600;letter-spacing:.2px;color:#5e6876}
+.sheet-title em{font-style:normal;font-size:var(--fs-micro);font-weight:500;color:#8a97ab;background:#f2f5fa;border-radius:20px;padding:1px 7px}
+.sheet-title.as-button{width:100%;border:0;background:transparent;cursor:pointer;text-align:left}
+.sheet-title.as-button:hover{color:#4269dc}
+.sheet-title svg{color:#9aa5b8;transition:transform .16s}
+.sheet-title svg.flip{transform:rotate(180deg)}
+.sheet-link{margin-left:auto;border:0;background:transparent;color:#6b83c9;font-size:var(--fs-micro);cursor:pointer;padding:2px 4px;border-radius:6px}
+.sheet-link:hover{background:#f2f6ff;color:#4269dc}
+.sheet-row{display:flex;align-items:center;gap:11px;padding:11px 9px;border-radius:10px;transition:background .12s}
+.sheet-row:hover{background:#f7f9ff}
+.sheet-row.is-done .sheet-name{color:#a7b0bd;text-decoration:line-through}
+.sheet-check{flex:none;width:17px;height:17px;border:1.5px solid #d5dce8;border-radius:50%;background:#fff;display:grid;place-items:center;color:#fff;cursor:pointer;transition:border-color .12s,background .12s}
+.sheet-check:hover{border-color:#4269dc}
+.sheet-check.checked{background:#4269dc;border-color:#4269dc}
+.sheet-copy{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px}
+.sheet-name{display:block;max-width:100%;padding:0;border:0;background:transparent;text-align:left;font:inherit;font-size:var(--fs-body);line-height:1.5;color:#3d4a68;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;cursor:text}
+.sheet-name.static{cursor:default}
+.sheet-edit{width:100%;font:inherit;font-size:var(--fs-body);padding:3px 7px;border:1px solid #4269dc;border-radius:7px;background:#fff;outline:none;box-shadow:0 0 0 3px rgba(66,105,220,.12)}
+.sheet-meta{display:flex;gap:6px;flex-wrap:wrap}
+.sheet-tag{font-size:var(--fs-micro);color:#8a97ab;background:#f4f6fa;border-radius:5px;padding:1px 6px}
+.sheet-tag.demo{color:#6b83c9;background:#eef3ff}
+.sheet-tools{flex:none;display:flex;align-items:center;gap:2px;opacity:.45;transition:opacity .12s}
+.sheet-row:hover .sheet-tools,.sheet-row:focus-within .sheet-tools{opacity:1}
+.sheet-tool{display:grid;place-items:center;width:24px;height:24px;border:0;border-radius:7px;background:transparent;color:#9aa5b8;cursor:pointer}
+.sheet-tool:hover{background:#eef3ff;color:#4269dc}
+.sheet-tool.danger:hover{background:#fdf3f0;color:#c0563f}
+.sheet-tool:disabled{color:#e2e7ee;cursor:not-allowed;background:transparent}
+.sheet-move{display:inline-flex;align-items:center;gap:4px;border:0;background:transparent;color:#6b83c9;font-size:var(--fs-micro);cursor:pointer;padding:3px 6px;border-radius:6px}
+.sheet-move:hover{background:#eef3ff;color:#4269dc}
+.sheet-day{flex:none;font-size:var(--fs-micro);color:#9aa5b8;background:#f4f6fa;border-radius:5px;padding:2px 6px}
+.sheet-empty{margin:2px 0 6px;padding:18px 12px;border:1px dashed #e2e7ee;border-radius:10px;color:#9aa5b8;font-size:var(--fs-aux);text-align:center}
+.sheet-foot{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:auto;padding:14px 24px;border-top:1px solid #eef1f7;background:#fbfcfe;color:#9aa5b8;font-size:var(--fs-micro)}
+.sheet-foot .button{padding:8px 16px}
+/* 卡片内待办与面板保持同一套勾选与按钮语言 */
+.todo-row .task-check{width:17px;height:17px;border:1.5px solid #d5dce8;background:#fff;color:#fff;transition:border-color .12s,background .12s}
+.todo-row .task-check:hover{border-color:#4269dc}
+.todo-row .task-check.checked{background:#4269dc;border-color:#4269dc}
+.todo-manage{padding:3px 8px;border:1px solid #e6e9ee;background:#fff;box-shadow:0 1px 2px #2b35500a}
+.todo-manage:hover{border-color:#cfdcf7;background:#f7f9ff}
+/* 卡片内待办的间距需要压过 .goal-card .task-row 的通用规则 */
+.goal-card .todo-row{padding:9px 8px;gap:8px}
+.goal-card .todo-row .todo-title{flex:1;min-width:0}

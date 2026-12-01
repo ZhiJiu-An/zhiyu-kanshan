@@ -130,6 +130,34 @@ export interface KnowledgeCard {
 /** 收藏文章来源：发现页 / 阅读器 / 手动添加 */
 export type ReadingSource = 'discover' | 'reader' | 'manual'
 
+export type TodoSource = 'user' | 'demo'
+
+/**
+ * 一条今日待办。
+ *
+ * `day` 是创建时一次性决定的归属自然日（本地时区），列表按它过滤；
+ * 不用 createdAt 的时间范围，避免跨午夜与夏令时造成归属漂移。
+ * 未完成的待办不结转，第二天不再出现在列表里（记录仍留在库中）。
+ */
+export interface TodoItem {
+  id: string
+  /** 归属自然日 YYYY-MM-DD（本地时区） */
+  day: string
+  title: string
+  done: boolean
+  /** 勾选完成的时间；未完成为 null */
+  doneAt: number | null
+  /** 提醒时刻（ms）；未设置为 null */
+  remindAt: number | null
+  /** 已经提醒过的时间；用于保证每条每天只提醒一次，桌宠重启也不重复 */
+  remindedAt: number | null
+  createdAt: number
+  /** 手动排序位置，越大越靠后；旧记录缺失时按 createdAt 兜底 */
+  order: number
+  /** 数据来源：演示模式写入的示例条目可被整体清理 */
+  source: TodoSource
+}
+
 /** 一条收藏文章（本地待读清单），同一 url 只保留一条 */
 export interface ReadingItem {
   id: string

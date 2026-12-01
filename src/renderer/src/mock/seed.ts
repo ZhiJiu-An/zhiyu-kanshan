@@ -7,9 +7,10 @@
  *
  * 只在表为空时写入，不会覆盖浏览器里已有的数据；Electron 下不会执行。
  */
-import type { KnowledgeBaseId, KnowledgeCard, ReadingItem } from '@shared/types'
+import type { KnowledgeBaseId, KnowledgeCard, ReadingItem, TodoItem } from '@shared/types'
 import { db, type VisitRow } from '@/db'
 import { buildCard } from '@/lib/card'
+import { createTodo } from '@/lib/todo'
 
 const DAY = 24 * 60 * 60 * 1000
 
@@ -197,17 +198,29 @@ function makeVisits(): VisitRow[] {
   return rows
 }
 
+/** 浏览器预览的示例待办：带演示标记，和用户自己添加的条目区分得开 */
+function makeTodos(): TodoItem[] {
+  const now = Date.now()
+  return ['把收藏夹里放了很久的一篇读完', '给今天读到的内容写一句结论'].map((title, i) => ({
+    ...createTodo(title, now + i, now + i * 1024),
+    id: `preview-todo-${i + 1}`,
+    source: 'demo' as const
+  }))
+}
+
 /** 幂等：只在对应表为空时写入，避免覆盖预览里已有的数据 */
 export async function seedPreviewData(): Promise<void> {
   try {
-    const [cards, readings, visits] = await Promise.all([
+    const [cards, readings, visits, todos] = await Promise.all([
       db.cards.count(),
       db.readingItems.count(),
-      db.visits.count()
+      db.visits.count(),
+      db.todos.count()
     ])
     if (cards === 0) await db.cards.bulkPut(makeCards())
     if (readings === 0) await db.readingItems.bulkPut(makeReadings())
     if (visits === 0) await db.visits.bulkPut(makeVisits())
+    if (todos === 0) await db.todos.bulkPut(makeTodos())
 
     const energy = await db.kv.get('petEnergy')
     if (!energy) {

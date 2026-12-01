@@ -33,6 +33,7 @@ export interface Store {
   quiet: boolean
   muted: boolean
   reduced: boolean
+  todoReminder: boolean
   reminders: PetReminders
   quietHours: PetQuietHours
 }
@@ -61,6 +62,7 @@ export const defaults: Store = {
   quiet: false,
   muted: true,
   reduced: false,
+  todoReminder: true,
   reminders: 'low',
   quietHours: { ...DEFAULT_QUIET_HOURS }
 }

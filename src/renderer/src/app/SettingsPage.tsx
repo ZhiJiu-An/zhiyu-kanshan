@@ -21,6 +21,8 @@ import {
   parseBackup
 } from '@/lib/backup'
 import { type Energy, feedOnce, loadEnergy, SATIETY_MAX } from '@/lib/petEnergy'
+import { applyDemoTodos } from '@/lib/todoDemo'
+import { useApp } from '@/stores/app'
 import { ImportBackupModal } from './settings/ImportBackupModal'
 import { ModelSettingsPanel } from './settings/ModelSettingsPanel'
 import { PersonalSettingsPanel } from './settings/PersonalSettingsPanel'
@@ -48,6 +50,7 @@ interface Props {
 }
 
 export default function SettingsPage({ s, patch, notify, snapshot, onImport, onReset }: Props) {
+  const loadTodos = useApp((v) => v.loadTodos)
   const [tab, setTab] = useState<TabId>('pet')
   const [cfg, setCfg] = useState<BackendConfig | null>(null)
   const [quota, setQuota] = useState<QuotaItem[]>([])
@@ -186,8 +189,12 @@ export default function SettingsPage({ s, patch, notify, snapshot, onImport, onR
 
   async function toggleDemo() {
     if (!cfg) return
-    await window.api.setConfig({ demoMode: !cfg.demoMode })
-    notify(cfg.demoMode ? '已关闭演示模式' : '已开启演示模式')
+    const next = !cfg.demoMode
+    await window.api.setConfig({ demoMode: next })
+    // 演示模式写入示例待办，关闭时只清理示例，用户自己的待办不受影响
+    await applyDemoTodos(next)
+    await loadTodos()
+    notify(next ? '已开启演示模式，已补一批示例待办' : '已关闭演示模式，示例待办已清除')
     await refreshBackend()
   }
 

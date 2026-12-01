@@ -32,6 +32,8 @@ export interface PetConfig {
   reminders: PetReminders
   /** 减少动效：主窗口与浮宠都关闭动画 */
   reduced: boolean
+  /** 待办提醒：与内容推荐的 reminders 配额相互独立，可单独关闭 */
+  todoReminder: boolean
 }
 
 export const DEFAULT_QUIET_HOURS: PetQuietHours = {
@@ -49,7 +51,8 @@ export const DEFAULT_PET_CONFIG: PetConfig = {
   mutedUntil: null,
   quietHours: { ...DEFAULT_QUIET_HOURS },
   reminders: 'low',
-  reduced: false
+  reduced: false,
+  todoReminder: true
 }
 
 /** 旧版本的文案值也接受，统一归一成新枚举 */
@@ -96,7 +99,9 @@ export function normalizePetConfig(value: unknown): PetConfig {
     mutedUntil: typeof v.mutedUntil === 'number' && Number.isFinite(v.mutedUntil) ? v.mutedUntil : null,
     quietHours: normalizeQuietHours(v.quietHours),
     reminders: normalizeReminders(v.reminders),
-    reduced: v.reduced === true
+    reduced: v.reduced === true,
+    // 老 config.json 没有这个字段，缺省视为开启
+    todoReminder: v.todoReminder !== false
   }
 }
 

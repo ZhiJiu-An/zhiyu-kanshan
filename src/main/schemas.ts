@@ -43,7 +43,8 @@ export const ConfigPatch = z.object({
         })
         .optional(),
       reminders: z.enum(['high', 'low', 'off']).optional(),
-      reduced: z.boolean().optional()
+      reduced: z.boolean().optional(),
+      todoReminder: z.boolean().optional()
     })
     .optional(),
   llm: z

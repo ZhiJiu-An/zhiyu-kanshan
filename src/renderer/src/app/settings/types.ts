@@ -55,6 +55,7 @@ export interface LocalSettings {
   reduced: boolean
   reminders: PetReminders
   quietHours: PetQuietHours
+  todoReminder: boolean
 }
 
 export interface BackendConfig {
@@ -70,6 +71,7 @@ export interface BackendConfig {
     reminders?: PetReminders
     quietHours?: PetQuietHours
     reduced?: boolean
+    todoReminder?: boolean
   }
   llm: { provider: string; baseUrl: string; model: string }
   customModels?: SavedModelView[]
@@ -98,4 +100,5 @@ export type PetPrefPatch = {
   reduced?: boolean
   reminders?: PetReminders
   quietHours?: PetQuietHours
+  todoReminder?: boolean
 }

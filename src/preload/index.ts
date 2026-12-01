@@ -100,6 +100,7 @@ const api = {
       quietHours?: { enabled: boolean; start: string; end: string }
       reminders?: 'high' | 'low' | 'off'
       reduced?: boolean
+      todoReminder?: boolean
       feed?: boolean
       energy?: boolean
     }) => void
@@ -128,6 +129,7 @@ const api = {
       quietHours?: { enabled: boolean; start: string; end: string }
       reminders?: 'high' | 'low' | 'off'
       reduced?: boolean
+      todoReminder?: boolean
     }
     llm?: { provider?: string; baseUrl?: string; model?: string; apiKey?: string }
     customModels?: { id: string; label: string; baseUrl: string; model: string; apiKey?: string }[]

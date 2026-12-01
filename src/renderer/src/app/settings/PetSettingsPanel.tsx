@@ -65,6 +65,21 @@ export function PetSettingsPanel({ s, patch, setPref, cfg, energy, onTogglePet, 
       </label>
       <label className="setting-row">
         <span>
+          <strong>待办闹钟</strong>
+          <small>
+            每条待办可以单独定一个提醒时刻，到点由桌面看山冒泡通知。它独立于上面的主动冒泡：
+            不占次数，也不受专注模式与安静时段影响
+          </small>
+        </span>
+        <input
+          className="switch"
+          type="checkbox"
+          checked={s.todoReminder !== false}
+          onChange={(e) => setPref({ todoReminder: e.target.checked })}
+        />
+      </label>
+      <label className="setting-row">
+        <span>
           <strong>安静时段</strong>
           <small>这段时间不主动冒泡，点击与右键仍然可用</small>
         </span>

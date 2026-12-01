@@ -12,10 +12,11 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import './styles/style.css'
 import type { PetState } from '@shared/contracts'
 import { normalizePetConfig } from '@shared/petConfig'
-import { dayKey as dateOf, readDays, readingStreak, todayReadCount, visitDays } from '@/lib/activity'
+import { dayKey as dateOf, readDays, readingStreak, visitDays } from '@/lib/activity'
 import { migrateLegacyKnowledge } from '@/lib/migrate'
 import { feedOnce } from '@/lib/petEnergy'
 import { LEVEL_SIZE, loadPetSnapshot, type PetSnapshot } from '@/lib/petSnapshot'
+import { clockToTimestamp, todoProgress } from '@/lib/todo'
 import { useApp } from '@/stores/app'
 import { toUiCard } from './bridge'
 import AddModal from './components/AddModal'
@@ -76,20 +77,31 @@ export default function Workspace() {
     loadPersona,
     visits,
     loadVisits,
-    checkInToday
+    checkInToday,
+    todos,
+    loadTodos,
+    addTodo,
+    toggleTodo,
+    editTodo,
+    removeTodo,
+    reorderTodos,
+    historyTodos,
+    loadHistoryTodos,
+    moveTodoToToday,
+    setTodoRemind
   } = useApp()
 
   const todayKey = dateOf()
   const visitSet = new Set(visitDays(visits))
   const readDaySet = new Set(readDays(readingItems))
-  const todayReads = todayReadCount(readingItems, new Date())
-  const todayCards = storedCards.filter((c) => dateOf(c.createdAt) === todayKey).length
   const streak = readingStreak([...readDaySet], new Date())
   const finishedReads = readingItems.filter((r) => r.readAt).length
   const pendingCount = readingItems.filter((r) => !r.readAt).length
   const readPercent = readingItems.length
     ? Math.round(((readingItems.length - pendingCount) / readingItems.length) * 100)
     : 0
+  // 待办只统计真实记录，进度与列表同源
+  const todoStat = todoProgress(todos)
 
   const refreshSnap = useCallback(async () => {
     try {
@@ -131,7 +143,7 @@ export default function Workspace() {
   }
   /** 导入 / 重置后把 IndexedDB 派生的状态全部重新拉一遍 */
   const reloadAll = () =>
-    void Promise.all([loadCards(), loadReadingItems(), loadVisits()])
+    void Promise.all([loadCards(), loadReadingItems(), loadVisits(), loadTodos()])
       .then(refreshSnap)
       .then(() => loadPersona())
 
@@ -166,7 +178,8 @@ export default function Workspace() {
           muted: pet.muted,
           reduced: pet.reduced,
           reminders: pet.reminders,
-          quietHours: pet.quietHours
+          quietHours: pet.quietHours,
+          todoReminder: pet.todoReminder
         })
         await window.api.setConfig({
           pet: {
@@ -175,7 +188,8 @@ export default function Workspace() {
             muted: pet.muted,
             reduced: pet.reduced,
             reminders: pet.reminders,
-            quietHours: pet.quietHours
+            quietHours: pet.quietHours,
+            todoReminder: pet.todoReminder
           }
         })
       } catch {
@@ -198,7 +212,8 @@ export default function Workspace() {
           muted: n.muted,
           reduced: n.reduced,
           reminders: n.reminders,
-          quietHours: n.quietHours
+          quietHours: n.quietHours,
+          todoReminder: n.todoReminder
         }
       })
     })
@@ -206,8 +221,10 @@ export default function Workspace() {
   }, [])
 
   useEffect(() => {
-    void migrateLegacyKnowledge().then(() => Promise.all([loadCards(), loadReadingItems(), loadVisits()]))
-  }, [loadCards, loadReadingItems, loadVisits])
+    void migrateLegacyKnowledge().then(() =>
+      Promise.all([loadCards(), loadReadingItems(), loadVisits(), loadTodos()])
+    )
+  }, [loadCards, loadReadingItems, loadVisits, loadTodos])
 
   // [BACKEND] 知识卡与归档状态都以 IndexedDB 为准
   useEffect(() => {
@@ -226,6 +243,7 @@ export default function Workspace() {
     })
     const offDirty = window.api.onStoreDirty(() => {
       void loadCards()
+      void loadTodos()
       void refreshSnap()
     })
     const offFocus = window.api.onFocusItem((url) => {
@@ -239,7 +257,7 @@ export default function Workspace() {
       offDirty()
       offFocus()
     }
-  }, [loadCards, refreshSnap])
+  }, [loadCards, loadTodos, refreshSnap])
 
   useEffect(() => {
     try {
@@ -407,8 +425,6 @@ export default function Workspace() {
               visits={visits}
               visitSet={visitSet}
               todayKey={todayKey}
-              todayReads={todayReads}
-              todayCards={todayCards}
               pendingCount={pendingCount}
               readPercent={readPercent}
               onGo={go}
@@ -417,6 +433,25 @@ export default function Workspace() {
               onOpenCard={(c) => {
                 setSelectedCard(c)
                 setModal('card')
+              }}
+              todos={todos}
+              todoProgress={todoStat}
+              historyTodos={historyTodos}
+              onLoadHistory={() => void loadHistoryTodos()}
+              onAddTodo={(title) => void addTodo(title)}
+              onToggleTodo={(id) => void toggleTodo(id)}
+              onEditTodo={(id, title) => void editTodo(id, title)}
+              onRemoveTodo={(id) => void removeTodo(id)}
+              onReorderTodo={(movedId, prevId, nextId) => void reorderTodos(movedId, prevId, nextId)}
+              onMoveTodoToToday={(id) => void moveTodoToToday(id)}
+              onRemindTodo={(id, clock) => {
+                void (async () => {
+                  const at = clock ? clockToTimestamp(clock) : null
+                  if (clock && at === null) return notify('提醒时间格式不正确')
+                  const r = await setTodoRemind(id, at)
+                  if (r === 'past') notify('这个时间已经过了，换一个晚一点的吧')
+                  else if (r === 'ok') notify(at ? '提醒已设置，到点看山会来叫你' : '已取消提醒')
+                })()
               }}
             />
           )}

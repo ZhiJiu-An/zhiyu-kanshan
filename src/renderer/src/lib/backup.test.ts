@@ -27,6 +27,7 @@ const fake = vi.hoisted(() => {
     cards: new FakeTable('id'),
     readingItems: new FakeTable('id'),
     visits: new FakeTable('day'),
+    todos: new FakeTable('id'),
     kv: new FakeTable('key'),
     transaction: async (..._args: unknown[]) => {
       const fn = _args[_args.length - 1] as () => Promise<void>
@@ -82,7 +83,13 @@ const reading = (id: string, url = `https://z.cn/${id}`) => ({
 })
 
 beforeEach(async () => {
-  await Promise.all([fake.cards.clear(), fake.readingItems.clear(), fake.visits.clear(), fake.kv.clear()])
+  await Promise.all([
+    fake.cards.clear(),
+    fake.readingItems.clear(),
+    fake.visits.clear(),
+    fake.todos.clear(),
+    fake.kv.clear()
+  ])
 })
 
 describe('collectBackup', () => {
@@ -200,7 +207,7 @@ describe('applyBackup', () => {
     fake.cards.seed([card('local')])
 
     const stats = await applyBackup(
-      { cards: [card('fromBackup')], readingItems: [], visits: [], kv: [] },
+      { cards: [card('fromBackup')], readingItems: [], visits: [], todos: [], kv: [] },
       'merge'
     )
 
@@ -213,7 +220,7 @@ describe('applyBackup', () => {
     fake.cards.seed([{ ...card('c1'), note: '旧笔记' }])
 
     await applyBackup(
-      { cards: [{ ...card('c1'), note: '新笔记' }], readingItems: [], visits: [], kv: [] },
+      { cards: [{ ...card('c1'), note: '新笔记' }], readingItems: [], visits: [], todos: [], kv: [] },
       'merge'
     )
 
@@ -226,7 +233,7 @@ describe('applyBackup', () => {
     fake.cards.seed([card('local1'), card('local2')])
     fake.readingItems.seed([reading('r-local')])
 
-    await applyBackup({ cards: [card('only')], readingItems: [], visits: [], kv: [] }, 'replace')
+    await applyBackup({ cards: [card('only')], readingItems: [], visits: [], todos: [], kv: [] }, 'replace')
 
     expect((await fake.cards.toArray()).map((c) => c.id)).toEqual(['only'])
     expect(await fake.readingItems.toArray()).toEqual([])
@@ -239,7 +246,7 @@ describe('applyBackup', () => {
       { key: 'hot', value: { items: [1] }, at: 1 }
     ])
 
-    await applyBackup({ cards: [], readingItems: [], visits: [], kv: [] }, 'replace')
+    await applyBackup({ cards: [], readingItems: [], visits: [], todos: [], kv: [] }, 'replace')
 
     const keys = (await fake.kv.toArray()).map((r) => r.key).sort()
     expect(keys).toContain('legacyCardsMigrated')
@@ -264,6 +271,68 @@ describe('clearLocalData', () => {
     expect(await fake.readingItems.toArray()).toEqual([])
     expect(await fake.visits.toArray()).toEqual([])
     expect((await fake.kv.toArray()).map((r) => r.key)).toEqual(['readingItemsMigrated'])
+  })
+})
+
+describe('todos 纳入备份', () => {
+  const td = (id: string) => ({
+    id,
+    day: '2026-12-01',
+    title: `待办 ${id}`,
+    done: false,
+    doneAt: null,
+    remindAt: 1796000000000,
+    remindedAt: null,
+    createdAt: 1796000000000,
+    order: 1796000000000,
+    source: 'user' as const
+  })
+
+  it('导出包含 todos', async () => {
+    fake.todos.seed([td('t1'), td('t2')])
+    const b = await collectBackup({})
+    expect(b.version).toBe(3)
+    expect(b.db.todos).toHaveLength(2)
+  })
+
+  it('v3 往返保留完成状态与提醒时间', async () => {
+    const done = { ...td('t1'), done: true, doneAt: 1796000111000 }
+    const parsed = parseBackup({
+      format: BACKUP_FORMAT,
+      version: 3,
+      db: { cards: [], readingItems: [], visits: [], todos: [done], kv: [] }
+    })
+    await applyBackup(parsed.payload, 'merge')
+    const rows = await fake.todos.toArray()
+    expect(rows).toHaveLength(1)
+    expect(rows[0].done).toBe(true)
+    expect(rows[0].doneAt).toBe(1796000111000)
+    expect(rows[0].remindAt).toBe(1796000000000)
+  })
+
+  it('不含 todos 的 v2 旧备份解析为空数组且不报错', () => {
+    const p = parseBackup({
+      format: BACKUP_FORMAT,
+      version: 2,
+      db: { cards: [card('c1')], readingItems: [], visits: [], kv: [] }
+    })
+    expect(p.payload.todos).toEqual([])
+    expect(p.payload.cards).toHaveLength(1)
+  })
+
+  it('替换模式清空原有 todos', async () => {
+    fake.todos.seed([td('local')])
+    await applyBackup(
+      { cards: [], readingItems: [], visits: [], todos: [td('fromBackup')], kv: [] },
+      'replace'
+    )
+    expect((await fake.todos.toArray()).map((t) => t.id)).toEqual(['fromBackup'])
+  })
+
+  it('clearLocalData 清空 todos', async () => {
+    fake.todos.seed([td('t1')])
+    await clearLocalData()
+    expect(await fake.todos.toArray()).toEqual([])
   })
 })
 

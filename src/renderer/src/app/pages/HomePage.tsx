@@ -4,7 +4,7 @@
  */
 
 import type { PetState } from '@shared/contracts'
-import type { ReadingItem } from '@shared/types'
+import type { ReadingItem, TodoItem } from '@shared/types'
 import {
   ArrowRight,
   ArrowUpRight,
@@ -23,12 +23,15 @@ import {
   Sparkles,
   Utensils
 } from 'lucide-react'
+import { useState } from 'react'
 import type { Persona } from '@/lib/persona'
 import type { PetSnapshot } from '@/lib/petSnapshot'
 import { PetAvatar } from '@/pet/PetAvatar'
+import GoalCard from '../components/GoalCard'
 import Heading from '../components/Heading'
+import TodoManagerModal from '../components/TodoManagerModal'
 import type { Card } from '../data'
-import { DEFAULT_READ_GOAL, type Page, petStateLabel } from '../workspaceStore'
+import { type Page, petStateLabel } from '../workspaceStore'
 
 interface Props {
   name: string
@@ -41,14 +44,25 @@ interface Props {
   visits: { day: string; at: number }[]
   visitSet: Set<string>
   todayKey: string
-  todayReads: number
-  todayCards: number
   pendingCount: number
   readPercent: number
   onGo: (p: Page) => void
   onLibrarySection: (s: string) => void
   onCheckin: () => void
   onOpenCard: (c: Card) => void
+  /** 今日待办：真实记录与进度 */
+  todos: TodoItem[]
+  todoProgress: { done: number; total: number }
+  /** 往期未完成，管理面板打开时加载 */
+  historyTodos: TodoItem[]
+  onLoadHistory: () => void
+  onAddTodo: (title: string) => void
+  onToggleTodo: (id: string) => void
+  onEditTodo: (id: string, title: string) => void
+  onRemoveTodo: (id: string) => void
+  onRemindTodo: (id: string, clock: string | null) => void
+  onReorderTodo: (movedId: string, prevId: string | null, nextId: string | null) => void
+  onMoveTodoToToday: (id: string) => void
 }
 
 export default function HomePage({
@@ -62,15 +76,30 @@ export default function HomePage({
   visits,
   visitSet,
   todayKey,
-  todayReads,
-  todayCards,
   pendingCount,
   readPercent,
   onGo,
   onLibrarySection,
   onCheckin,
-  onOpenCard
+  onOpenCard,
+  todos,
+  todoProgress,
+  historyTodos,
+  onLoadHistory,
+  onAddTodo,
+  onToggleTodo,
+  onEditTodo,
+  onRemoveTodo,
+  onRemindTodo,
+  onReorderTodo,
+  onMoveTodoToToday
 }: Props) {
+  const [managerOpen, setManagerOpen] = useState(false)
+  const openManager = () => {
+    setManagerOpen(true)
+    onLoadHistory()
+  }
+
   const openFavorites = () => {
     onGo('library')
     onLibrarySection('收藏文章')
@@ -315,40 +344,37 @@ export default function HomePage({
             <p className="fine-print">累计到访 {visits.length} 天 · 休息也不会失去成长</p>
           </section>
 
-          <section className="panel goal-card">
-            <div className="panel-heading">
-              <h3>给今天一个小目标</h3>
-              <span className="goal-leaf">
-                <Leaf size={18} />
-              </span>
-            </div>
-            <button className="task-row" onClick={openFavorites}>
-              <span className={`task-check ${todayReads > 0 ? 'checked' : ''}`}>
-                {todayReads > 0 && <Check size={12} />}
-              </span>
-              <span>
-                读一篇感兴趣的文章<small>打开世界的一扇小窗</small>
-              </span>
-            </button>
-            <button className="task-row" onClick={() => onGo('library')}>
-              <span className={`task-check ${todayCards > 0 ? 'checked' : ''}`}>
-                {todayCards > 0 && <Check size={12} />}
-              </span>
-              <span>
-                留下一点自己的收获<small>一句话，也值得记住</small>
-              </span>
-            </button>
-            <div className="goal-bottom">
-              <BookOpen size={14} />
-              今日读完 {todayReads} 篇 / {DEFAULT_READ_GOAL} 篇
-            </div>
-          </section>
+          <GoalCard
+            items={todos}
+            progress={todoProgress}
+            onAdd={onAddTodo}
+            onToggle={onToggleTodo}
+            onEdit={onEditTodo}
+            onRemove={onRemoveTodo}
+            onRemind={onRemindTodo}
+            onReorder={onReorderTodo}
+            onOpenManager={openManager}
+          />
           <div className="quiet-note">
             <Leaf size={15} />
             不催促，不打扰。按你的节奏来。
           </div>
         </aside>
       </div>
+
+      {managerOpen && (
+        <TodoManagerModal
+          today={todos}
+          history={historyTodos}
+          onAdd={onAddTodo}
+          onToggle={onToggleTodo}
+          onEdit={onEditTodo}
+          onRemove={onRemoveTodo}
+          onReorder={onReorderTodo}
+          onMoveToToday={onMoveTodoToToday}
+          onClose={() => setManagerOpen(false)}
+        />
+      )}
     </>
   )
 }
