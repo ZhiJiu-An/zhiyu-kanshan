@@ -8,14 +8,7 @@ import {
   type PetReminders
 } from '@shared/petConfig'
 import { AVATAR_W, BOTTOM_PAD, SIDE_PAD } from '@shared/petLayout'
-import {
-  type GlobalSearchItem,
-  type HotItem,
-  KNOWLEDGE_BASES,
-  type KnowledgeBaseId,
-  type SearchItem,
-  type SearchScope
-} from '@shared/types'
+import type { GlobalSearchItem, KnowledgeBaseId, SearchItem, SearchScope } from '@shared/types'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { db } from '@/db'
 import { buildCard } from '@/lib/card'
@@ -27,94 +20,23 @@ import { isSaved, markDisliked, pickNext, readHot } from '@/lib/petFeed'
 import { canSurface, inQuietHours, loadRhythm, recordSurface, waitForNext } from '@/lib/petRhythm'
 import { levelFromEarned } from '@/lib/petSnapshot'
 import { usePausableTimeout } from '@/lib/usePausableTimeout'
+import { CardBubble, ListBubble, SearchBubble } from './PetBubbles'
 import { PetAvatar } from './PetAvatar'
-import { Btn, Head, MenuRow, Title } from './PetBubbleParts'
+import { Btn, Head, Title } from './PetBubbleParts'
+import { PetMenu, type PetMenuActions } from './PetMenu'
+import {
+  baseName,
+  type From,
+  fromGlobal,
+  fromHot,
+  fromSearch,
+  modeOf,
+  type Pick,
+  type Stage,
+  shorten,
+  shuffle
+} from './petModel'
 import { PET_STYLE } from './petStyle'
-
-/**
- * 桌宠的气泡有几个形态：
- * idle 无气泡 / teaser 主动冒一条 / asking 正在讲 /
- * saved 收下了 / list 发现或搜索结果 / search 输入框 / card 单条详情 / msg 一句话
- */
-type Stage = 'idle' | 'teaser' | 'asking' | 'saved' | 'list' | 'search' | 'card' | 'msg'
-
-/** 热榜和搜索结果字段不一样，这里统一成气泡里够用的四个字段 */
-interface Pick {
-  title: string
-  url: string
-  summary: string
-  author: string
-  sourceKind?: 'zhihu' | 'web'
-  siteName?: string
-  publishedAt?: string
-  authority?: number
-  /** 热榜条目的本地内容分类，用于推荐理由与「不喜欢」的来源冷却 */
-  topic?: string
-}
-
-type From = 'discover' | 'search' | 'teaser'
-
-/** 三种窗口尺寸：idle 只包住形象，compact 放一句话，bubble 放列表/详情 */
-function modeOf(s: Stage): 'idle' | 'compact' | 'bubble' {
-  if (s === 'idle') return 'idle'
-  if (s === 'teaser' || s === 'msg' || s === 'saved') return 'compact'
-  return 'bubble'
-}
-
-const baseName = (id: string) =>
-  KNOWLEDGE_BASES.find((b) => b.id === (id as KnowledgeBaseId))?.name ?? '收件箱'
-
-function clean(text: string): string {
-  return text
-    .replace(/^#{1,6}\s*/gm, '')
-    .replace(/\*\*/g, '')
-    .replace(/^\s*[-*+]\s+/gm, '· ')
-    .replace(/\n{2,}/g, '\n')
-    .trim()
-}
-
-/** 气泡里只留开头几句，够看又不会撑爆窗口 */
-function shorten(text: string, n = 150): string {
-  const t = clean(text)
-  return t.length > n ? `${t.slice(0, n)}…` : t
-}
-
-function shuffle<T>(arr: T[]): T[] {
-  const a = [...arr]
-  for (let i = a.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1))
-    ;[a[i], a[j]] = [a[j], a[i]]
-  }
-  return a
-}
-
-const fromHot = (it: HotItem): Pick => ({
-  title: it.Title,
-  url: it.Url,
-  summary: it.Summary ?? '',
-  author: '知乎',
-  sourceKind: 'zhihu',
-  topic: it.topic
-})
-
-const fromSearch = (it: SearchItem): Pick => ({
-  title: it.Title,
-  url: it.Url,
-  summary: it.ContentText || it.Headline || '',
-  author: it.AuthorName || '知乎',
-  sourceKind: 'zhihu'
-})
-
-const fromGlobal = (it: GlobalSearchItem): Pick => ({
-  title: it.Title,
-  url: it.Url,
-  summary: it.Summary,
-  author: it.SiteName || '网页',
-  sourceKind: 'web',
-  siteName: it.SiteName,
-  publishedAt: it.PublishTime,
-  authority: it.Authority
-})
 
 export function PetApp() {
   const [pose, setPose] = useState<PetState>('idle')
@@ -949,6 +871,43 @@ export function PetApp() {
     say('好，我安静 30 分钟')
   }
 
+  /** 菜单只负责展示，动作统一在这里注入，便于集中处理关菜单与窗口尺寸 */
+  const menuActions: PetMenuActions = {
+    discover: () => {
+      setMenu(false)
+      void openDiscover()
+    },
+    search: () => {
+      setMenu(false)
+      openSearch()
+    },
+    feed: () => {
+      setMenu(false)
+      void feed()
+    },
+    toggleReduced: () => patchPetCfg({ reduced: !petCfg.reduced }),
+    setReminders: (value) => patchPetCfg({ reminders: value }),
+    showMain: () => {
+      setMenu(false)
+      restoreSize()
+      window.api.showMain()
+    },
+    settings: () => {
+      setMenu(false)
+      restoreSize()
+      void window.api.petSettings()
+    },
+    quiet: menuQuiet,
+    hide: () => {
+      setMenu(false)
+      window.api.hidePet()
+    },
+    quit: () => {
+      setMenu(false)
+      void window.api.petQuit()
+    }
+  }
+
   useEffect(() => {
     if (!menuOpen) return
     const onKey = (e: KeyboardEvent) => {
@@ -1060,164 +1019,39 @@ export function PetApp() {
 
         {/* 列表：发现结果 / 搜索结果 */}
         {stage === 'list' && (
-          <>
-            <Head text={listKind === 'search' ? '搜到的' : '发现'} extra={`${items.length} 条`} />
-            <div
-              style={{
-                maxHeight: 214,
-                overflowY: 'auto',
-                margin: '2px 0 0',
-                display: 'flex',
-                flexDirection: 'column',
-                gap: 1
-              }}
-            >
-              {items.map((p) => (
-                <button
-                  key={p.url}
-                  data-nodrag="1"
-                  onClick={() => openCard(p, listKind)}
-                  style={{
-                    display: 'block',
-                    width: '100%',
-                    textAlign: 'left',
-                    font: 'inherit',
-                    padding: '6px 7px',
-                    borderRadius: 8,
-                    border: '1px solid transparent',
-                    background: 'transparent',
-                    cursor: 'pointer',
-                    color: '#3d4a68',
-                    transition: 'background .12s ease, border-color .12s ease, color .12s ease'
-                  }}
-                  onMouseEnter={(e) => {
-                    e.currentTarget.style.background = '#f2f6ff'
-                    e.currentTarget.style.borderColor = 'rgba(66,105,220,.14)'
-                    e.currentTarget.style.color = '#2f56c8'
-                  }}
-                  onMouseLeave={(e) => {
-                    e.currentTarget.style.background = 'transparent'
-                    e.currentTarget.style.borderColor = 'transparent'
-                    e.currentTarget.style.color = '#3d4a68'
-                  }}
-                >
-                  <span
-                    style={{
-                      display: '-webkit-box',
-                      WebkitLineClamp: 2,
-                      WebkitBoxOrient: 'vertical',
-                      overflow: 'hidden',
-                      lineHeight: 1.45
-                    }}
-                  >
-                    {p.title}
-                  </span>
-                  {p.sourceKind === 'web' && p.siteName && (
-                    <span style={{ display: 'block', fontSize: 10, color: '#9aa5b8', marginTop: 2 }}>
-                      {p.siteName}
-                    </span>
-                  )}
-                </button>
-              ))}
-            </div>
-            <div style={{ display: 'flex', gap: 6, marginTop: 8 }}>
-              <Btn onClick={() => (listKind === 'search' ? openSearch() : void openDiscover())}>换一批</Btn>
-              <Btn ghost onClick={reset}>
-                收起
-              </Btn>
-            </div>
-          </>
+          <ListBubble
+            items={items}
+            kind={listKind}
+            onOpen={(p) => openCard(p, listKind)}
+            onRefresh={() => (listKind === 'search' ? openSearch() : void openDiscover())}
+            onCollapse={reset}
+          />
         )}
 
         {/* 搜索输入 */}
         {stage === 'search' && (
-          <>
-            <Head text="搜点什么" />
-            <div style={{ display: 'flex', gap: 6, marginBottom: 7 }}>
-              {(['zhihu', 'global'] as const).map((s) => (
-                <button
-                  key={s}
-                  data-nodrag="1"
-                  onClick={() => setScope(s)}
-                  style={{
-                    font: 'inherit',
-                    fontSize: 11,
-                    padding: '3px 10px',
-                    borderRadius: 999,
-                    cursor: 'pointer',
-                    transition: 'background .12s ease, border-color .12s ease, color .12s ease',
-                    border: `1px solid ${scope === s ? '#4269dc' : 'rgba(66,105,220,.18)'}`,
-                    background: scope === s ? '#4269dc' : '#f6f9ff',
-                    color: scope === s ? '#fff' : '#7a86a0'
-                  }}
-                >
-                  {s === 'zhihu' ? '知乎' : '全网'}
-                </button>
-              ))}
-            </div>
-            <input
-              ref={inputRef}
-              data-nodrag="1"
-              className="pet-input"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter') void runSearch()
-                if (e.key === 'Escape') reset()
-              }}
-              placeholder={scope === 'global' ? '在全网里搜' : '在知乎里搜'}
-              style={{
-                width: '100%',
-                boxSizing: 'border-box',
-                font: 'inherit',
-                fontSize: 12,
-                padding: '6px 9px',
-                borderRadius: 8,
-                border: '1px solid rgba(66,105,220,.18)',
-                background: '#f7f9ff',
-                outline: 'none',
-                color: '#3d4a68'
-              }}
-            />
-            <div style={{ display: 'flex', gap: 6, marginTop: 8 }}>
-              <Btn primary onClick={() => void runSearch()}>
-                {busy ? '搜索中…' : '搜索'}
-              </Btn>
-              <Btn ghost onClick={reset}>
-                取消
-              </Btn>
-            </div>
-          </>
+          <SearchBubble
+            scope={scope}
+            query={query}
+            busy={busy}
+            inputRef={inputRef}
+            onScope={setScope}
+            onQuery={setQuery}
+            onSearch={() => void runSearch()}
+            onCancel={reset}
+          />
         )}
 
         {/* 单条卡片 */}
         {stage === 'card' && item && (
-          <>
-            <Head
-              text={
-                fromRef.current === 'search'
-                  ? item.sourceKind === 'web'
-                    ? `全网 · ${item.siteName || '网页'}`
-                    : '搜索结果'
-                  : '发现'
-              }
-            />
-            <Title>{item.title}</Title>
-            <div style={{ maxHeight: 92, overflowY: 'auto', color: '#7a86a0', marginBottom: 8 }}>
-              {shorten(item.summary, 140) || '这条没有摘要，点开原文看看。'}
-            </div>
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
-              <Btn onClick={() => void window.api.petDetail(item.url)}>详情</Btn>
-              <Btn primary onClick={() => void collect(item, false)}>
-                学会了
-              </Btn>
-              {fromRef.current === 'search' && <Btn onClick={() => void collect(item, true)}>收藏</Btn>}
-              <Btn onClick={nextOne}>换一条</Btn>
-              <Btn ghost onClick={backToList}>
-                返回
-              </Btn>
-            </div>
-          </>
+          <CardBubble
+            item={item}
+            from={fromRef.current}
+            onDetail={() => void window.api.petDetail(item.url)}
+            onCollect={(star) => void collect(item, star)}
+            onNext={nextOne}
+            onBack={backToList}
+          />
         )}
 
         {/* 收下了 */}
@@ -1233,112 +1067,13 @@ export function PetApp() {
       </div>
 
       {menuOpen && (
-        <div
-          className="pet-menu"
-          role="menu"
-          aria-label="看山菜单"
-          data-nodrag="1"
-          style={side === 'right' ? { right: SIDE_PAD } : { left: SIDE_PAD }}
-          onMouseDown={(e) => e.stopPropagation()}
-          onContextMenu={(e) => {
-            e.preventDefault()
-            e.stopPropagation()
-          }}
-        >
-          <MenuRow
-            onClick={() => {
-              setMenu(false)
-              void openDiscover()
-            }}
-          >
-            发现
-          </MenuRow>
-          <MenuRow
-            onClick={() => {
-              setMenu(false)
-              openSearch()
-            }}
-          >
-            搜索…
-          </MenuRow>
-          {petCfg.feed && (
-            <MenuRow
-              onClick={() => {
-                setMenu(false)
-                void feed()
-              }}
-            >
-              喂食
-            </MenuRow>
-          )}
-          <div className="pet-menu-sep" />
-          <MenuRow onClick={() => patchPetCfg({ reduced: !petCfg.reduced })}>
-            减少动效
-            <span className={`pet-menu-switch${petCfg.reduced ? ' on' : ''}`} />
-          </MenuRow>
-          <div className="pet-menu-row pet-menu-static">
-            <span className="grow">提醒频率</span>
-            <span className="pet-menu-seg">
-              {(
-                [
-                  ['high', '高'],
-                  ['low', '低'],
-                  ['off', '关']
-                ] as const
-              ).map(([value, label]) => (
-                <button
-                  key={value}
-                  type="button"
-                  className={petCfg.reminders === value ? 'on' : ''}
-                  onClick={(e) => {
-                    e.stopPropagation()
-                    patchPetCfg({ reminders: value })
-                  }}
-                >
-                  {label}
-                </button>
-              ))}
-            </span>
-          </div>
-          <div className="pet-menu-sep" />
-          <MenuRow
-            onClick={() => {
-              setMenu(false)
-              restoreSize()
-              window.api.showMain()
-            }}
-          >
-            打开看山
-          </MenuRow>
-          <MenuRow
-            onClick={() => {
-              setMenu(false)
-              restoreSize()
-              void window.api.petSettings()
-            }}
-          >
-            桌宠设置
-          </MenuRow>
-          <div className="pet-menu-sep" />
-          <MenuRow onClick={menuQuiet}>安静 30 分钟</MenuRow>
-          <MenuRow
-            onClick={() => {
-              setMenu(false)
-              window.api.hidePet()
-            }}
-          >
-            先躲起来
-          </MenuRow>
-          <MenuRow
-            danger
-            onClick={() => {
-              setMenu(false)
-              void window.api.petQuit()
-            }}
-          >
-            退出
-          </MenuRow>
-        </div>
+        <PetMenu
+          side={side}
+          feedEnabled={petCfg.feed}
+          reduced={petCfg.reduced}
+          reminders={petCfg.reminders}
+          actions={menuActions}
+        />
       )}
 
       <div className="pet-avatar-slot">
