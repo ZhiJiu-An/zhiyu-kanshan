@@ -1,0 +1,106 @@
+# 看山知隅（Kanshan Zhiyu）
+
+桌面 AI 知识宠物 —— 看了就懂，懂了就留下。
+
+看山知隅是一款 Electron 桌面应用：把知乎上的内容收藏、提问、沉淀成知识卡，并让桌宠「看山」陪你一起积累。今日工作台与阅读足迹全部基于本地真实记录，不依赖演示统计。
+
+## 功能
+
+- **今日工作台**：真实打卡、周历、今日小目标、连续阅读天数
+- **发现与问答**：热榜、知乎搜索、知乎直答、一键沉淀知识卡
+- **我的知识**：收藏文章、知识库归类、详情与直答
+- **看山伙伴**：桌面宠物、皮肤、喂食、共同记忆与知识人格
+- **阅读足迹**：按真实到访与阅读记录生成日历和统计
+- **其他**：全局搜索、演示模式、本地设置
+
+## 技术栈
+
+Electron 45 · React 19 · TypeScript · electron-vite / Vite 8 · Zustand · Dexie（IndexedDB）· Tailwind CSS 4 · Vitest
+
+## 目录结构
+
+```
+src/main        主进程：窗口、IPC、配置、zhihu-cli 调用、fixtures
+src/preload     预加载脚本与渲染层 API 桥接
+src/renderer    渲染层：React 页面、store、Dexie 数据库
+src/shared      主进程与渲染层共享的类型与契约
+resources       应用图标（icon.icns / icon.ico / icon.png）
+scripts         端到端校验脚本
+openspec        规格与变更记录
+data/fixtures   演示模式快照（不入库，见下文）
+tools/zhihu-cli 知乎 CLI 二进制（不入库，见下文）
+```
+
+## 快速开始
+
+要求 Node.js 22+。
+
+```bash
+npm install
+cp .env.example .env  # 填写知乎密钥与模型配置
+npm run dev        # 启动桌面应用
+npm run dev:ui     # 仅启动浏览器预览（Vite）
+```
+
+浏览器预览（`dev:ui`）下，热榜 / 搜索 / 额度 / 直答通过 Vite 中间件转调本地 `zhihu-cli`，因此同样需要下文的前置资源与 Access Secret。
+
+## 配置
+
+项目根目录 `.env` 是密钥的**只读覆盖**（已 gitignore，模板见 `.env.example`），应用启动时自动加载、从不改写；设置页手动输入的密钥会用系统钥匙串（macOS Keychain / Windows DPAPI，经 Electron `safeStorage`）加密后存进 `config.json` 的 `secrets` 字段，明文不落盘。
+
+| 配置 | 方式 |
+| --- | --- |
+| 知乎开放平台 Access Secret | `.env` 的 `ZHIHU_ACCESS_SECRET`，或设置页输入（加密存储） |
+| 模型服务 | `.env` 的 `LLM_PROVIDER`（`deepseek` / `dashscope` / `openai` / `ollama` / `custom`），也可在设置页选择 |
+| 模型端点与名称 | `.env` 的 `LLM_BASE_URL`、`LLM_MODEL`，留空使用该 provider 默认值或设置页保存的端点 |
+| 模型 Key | 设置页输入（加密存储）；`.env` 的 `LLM_API_KEY` / `DEEPSEEK_API_KEY` 等可覆盖 |
+| 自定义模型 Key | 设置页保存时按模型 id 加密存储；`.env` 的 `LLM_KEY_<ID>` 可覆盖 |
+| 演示模式 | 设置页开启，接口不可用时使用 `data/fixtures` 快照 |
+
+读取优先级：`.env` / 环境变量 > 本次会话内存 > 钥匙串加密存储。所有明文只在主进程 `src/main/secrets.ts` 中出现，渲染层拿不到 Key。
+
+## 常用脚本
+
+| 命令 | 说明 |
+| --- | --- |
+| `npm run dev` | 开发模式启动桌面应用 |
+| `npm run build` | 构建主进程与渲染层产物到 `out/` |
+| `npm run typecheck` | 主进程与渲染层 TypeScript 检查 |
+| `npm test` | Vitest 单元测试 |
+| `npm run verify:persona` | 知识人格端到端校验 |
+| `npm run dev:ui` / `build:ui` | 仅渲染层的浏览器预览 / 构建 |
+| `npm run pack:mac` / `pack:win` | 打包 macOS / Windows 安装包（前置资源见下） |
+
+## 打包前置资源
+
+以下资源不纳入 Git，打包或使用真实接口前需要自行准备：
+
+1. **应用图标**：`resources/icon.icns`、`resources/icon.ico` 已随仓库提供，源文件为 `resources/icon.png`。
+2. **知乎 CLI**：放到 `tools/zhihu-cli/current/zhihu-cli`（Windows 为 `zhihu-cli.exe`），版本需与代码对齐（0.6.3）。打包时由 `electron-builder.yml` 复制到安装包的 `resources/zhihu-cli/`。当前仓库内置样例为 macOS arm64，其他平台需自备对应二进制。
+3. **演示快照**：`data/fixtures/` 下需要 `hot.json`、`search.json`、`global.json`、`favorites.json`、`answer.txt`。开发时从该目录读取，打包后从 `resources/fixtures/` 读取；缺失时演示模式没有内容可展示。
+
+准备好后执行：
+
+```bash
+npm run pack:mac   # 产物在 release/
+npm run pack:win
+```
+
+## 仓库不包含的内容
+
+- `docs/`：PRD、参赛资料与原型截图等私有资料
+- `data/fixtures/`：真实接口快照（含个人收藏与账号标识）
+- `tools/zhihu-cli/`：第三方可执行文件
+- `.zhihu-secret`、`config.json` 等本地密钥
+- `out/`、`release/`、`node_modules/`、各类缓存与工具生成物
+
+## 测试
+
+```bash
+npm run typecheck
+npm test
+```
+
+## 许可
+
+MIT，见 `package.json`。

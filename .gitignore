@@ -1,0 +1,47 @@
+# ---------- 依赖与构建产物 ----------
+node_modules/
+out/
+dist/
+dist-ui/
+.tmp/
+coverage/
+*.tsbuildinfo
+*.log
+npm-debug.log*
+
+# ---------- 打包产物 ----------
+release/
+*.tgz
+
+# ---------- 本地环境与密钥（永不入库） ----------
+.env
+.env.local
+.env.*.local
+.zhihu-secret
+*.pem
+*.p12
+
+# ---------- 操作系统 / 编辑器 ----------
+.DS_Store
+.idea/
+.vscode/
+*.swp
+
+# ---------- 私有资料：PRD、参赛资料、原型截图 ----------
+docs/*
+# 目录结构说明可随代码提交
+!docs/项目目录结构说明_v1.0.md
+
+# ---------- 第三方二进制（打包前需另行准备） ----------
+tools/zhihu-cli/
+
+# ---------- 真实接口样例（含个人收藏与账号标识，脱敏后再替换） ----------
+data/fixtures/
+
+# ---------- Agent / 工具生成物 ----------
+.box-agent/
+.box-agent-scratch/
+.dsh-vision-router/
+.trae-html-share-packages/
+.screenshots/
+.uploads/

@@ -1,0 +1,338 @@
+import { ipcMain, BrowserWindow, app } from 'electron'
+import { z } from 'zod'
+import { ipc } from '@shared/contracts'
+import { AnswerArgs, ClassifyArgs, ConfigPatch, HotArgs, SearchArgs } from './schemas'
+import { answerStream, runJson, searchGlobal, searchZhihu } from './zhihu-cli'
+import { classify } from './classify'
+import { topicOf } from '@shared/topics'
+import { loadConfig, saveConfig } from './config'
+import { openExternalSafe } from './links'
+import {
+  hasLlmApiKey,
+  hasZhihuSecret,
+  modelApiKey,
+  resolveLlmKey,
+  setLlmApiKey,
+  setModelApiKey,
+  setZhihuSecret
+} from './secrets'
+import { fixtureHot, fixtureSearch, fixtureGlobal, fixtureFavorites, fixtureAnswer } from './fixtures'
+import {
+  getPetWindow,
+  getMainWindow,
+  focusMain,
+  createPetWindow,
+  resizePet,
+  beginPetDrag,
+  tickPetDrag,
+  endPetDrag,
+  broadcastPetConfig,
+  markQuitting
+} from './windows'
+import { isPetSizeMode } from '@shared/petLayout'
+import { createTtlCache } from '@shared/ttlCache'
+import type { FavoriteItem, HotItem, QuotaItem } from '@shared/types'
+
+const DEMO_HINT = '【演示模式】使用本地快照，未调用真实接口'
+/** 热榜 30 分钟一刷；多个窗口共享同一份缓存，30 分钟内只打一次上游 */
+const HOT_TTL = 30 * 60_000
+
+export function registerIpc(): void {
+  const hotCache = createTtlCache<HotItem[]>(HOT_TTL)
+  /**
+   * 热榜：真实接口优先，失败（额度用尽 / 未授权 / 断网）时用本地快照兜底，
+   * 保证界面永远有内容可看，同时把真实原因带回渲染层。
+   * 成功结果进主进程缓存，响应带 fetchedAt 供界面展示「更新于」。
+   */
+  ipcMain.handle(ipc.hot, async (_e, raw) => {
+    const { limit } = HotArgs.parse(raw)
+    if (loadConfig().demoMode)
+      return {
+        items: tagTopics(fixtureHot().slice(0, limit)),
+        demo: true,
+        reason: '演示模式已开启',
+        fetchedAt: Date.now()
+      }
+    try {
+      // 一律按上限取，缓存一次后按 limit 截取，避免不同 limit 打出多次请求
+      const { value, at } = await hotCache.get('hot', async () => {
+        const res = await runJson<{ Data: { Items: HotItem[] } }>(['hot', '--limit', '30'])
+        return res.Data.Items
+      })
+      return { items: tagTopics(value.slice(0, limit)), demo: false, reason: '', fetchedAt: at }
+    } catch (err) {
+      return {
+        items: tagTopics(fixtureHot().slice(0, limit)),
+        demo: true,
+        reason: String(err),
+        fetchedAt: Date.now()
+      }
+    }
+  })
+
+  /**
+   * 搜索：scope 决定知乎站内还是全网。两套接口共用降级逻辑，
+   * 失败时都回落到本地快照，保证演示链路不中断。
+   */
+  ipcMain.handle(ipc.search, async (_e, raw) => {
+    const { query, count, scope } = SearchArgs.parse(raw)
+    const global = scope === 'global'
+    const n = global ? Math.min(count, 20) : Math.min(count, 10)
+    const fallback = () =>
+      global ? tagTopics(fixtureGlobal().slice(0, n)) : tagTopics(fixtureSearch().slice(0, n))
+    if (loadConfig().demoMode)
+      return { items: fallback(), demo: true, reason: '演示模式已开启', scope }
+    try {
+      if (global) {
+        const items = await searchGlobal(query, n)
+        return { items: tagTopics(items), demo: false, reason: '', scope }
+      }
+      const items = await searchZhihu(query, n)
+      return { items: tagTopics(items), demo: false, reason: '', scope }
+    } catch (err) {
+      return { items: fallback(), demo: true, reason: String(err), scope }
+    }
+  })
+
+  ipcMain.handle(ipc.favorites, async (_e, limit = 20) => {
+    if (loadConfig().demoMode) return { items: fixtureFavorites().slice(0, limit), demo: true, reason: '演示模式已开启' }
+    try {
+      const res = await runJson<{ Data: { Items: FavoriteItem[] } }>([
+        'me', 'favorites', 'recent', '--limit', String(limit)
+      ])
+      return { items: res.Data.Items, demo: false, reason: '' }
+    } catch (err) {
+      return { items: fixtureFavorites().slice(0, limit), demo: true, reason: String(err) }
+    }
+  })
+
+  ipcMain.handle(ipc.quota, async () => {
+    const res = await runJson<{ Data: QuotaItem[] }>(['quota'])
+    return res.Data
+  })
+
+  ipcMain.handle(ipc.classify, async (_e, raw) => {
+    const { title, text } = ClassifyArgs.parse(raw)
+    return classify(title, text)
+  })
+
+  /** 直答：流式回推。额度有限（100 次/天），调用前由渲染层做额度守卫。 */
+  ipcMain.handle(ipc.answer, async (event, raw) => {
+    const { query, model, requestId } = AnswerArgs.parse(raw)
+    const wc = event.sender
+    const pet = getPetWindow()
+    pet?.webContents.send(ipc.petState, 'thinking')
+
+    if (loadConfig().demoMode) {
+      const text = `${DEMO_HINT}\n\n${fixtureAnswer()}`
+      for (const piece of chunk(text, 18)) {
+        wc.send(ipc.answerChunk, { requestId, chunk: piece })
+        await sleep(18)
+      }
+      wc.send(ipc.answerDone, { requestId })
+      pet?.webContents.send(ipc.petState, 'idle')
+      return { ok: true, demo: true }
+    }
+
+    try {
+      for await (const piece of answerStream(query, model)) {
+        wc.send(ipc.answerChunk, { requestId, chunk: piece })
+      }
+      wc.send(ipc.answerDone, { requestId })
+      return { ok: true, demo: false }
+    } catch (err) {
+      wc.send(ipc.answerDone, { requestId, error: String(err) })
+      return { ok: false, error: String(err) }
+    } finally {
+      pet?.webContents.send(ipc.petState, 'idle')
+    }
+  })
+
+  ipcMain.handle(ipc.mainShow, () => focusMain())
+  ipcMain.handle(ipc.petShow, () => createPetWindow().showInactive())
+  ipcMain.handle(ipc.petHide, () => getPetWindow()?.hide())
+  ipcMain.handle(ipc.petVisible, () => !!getPetWindow()?.isVisible())
+
+  /** 只允许打开 http(s) 链接，防止渲染层借 shell 执行别的协议 */
+  ipcMain.handle(ipc.openExternal, async (_e, raw) => {
+    const url = z.string().url().parse(raw)
+    const ok = await openExternalSafe(url)
+    if (!ok) throw new Error('只允许打开 http(s) 链接')
+    return true
+  })
+
+  ipcMain.handle('config:get', () => {
+    const c = loadConfig()
+    return {
+      demoMode: c.demoMode,
+      hasSecret: hasZhihuSecret(),
+      hasLlmKey: Boolean(resolveLlmKey(c.llm, c.customModels)) || hasLlmApiKey(c.llm.provider),
+      pet: { ...c.pet },
+      llm: { provider: c.llm.provider, baseUrl: c.llm.baseUrl, model: c.llm.model },
+      customModels: c.customModels.map((m) => ({
+        id: m.id,
+        label: m.label,
+        baseUrl: m.baseUrl,
+        model: m.model,
+        hasKey: Boolean(modelApiKey(m.id) || hasLlmApiKey('custom'))
+      }))
+    }
+  })
+
+  /** 测试模型端点：能列出模型或能完成一次极短对话，就算通；Key 优先用本次输入，否则取 .env */
+  ipcMain.handle(ipc.llmTest, async (_e, raw) => {
+    const parsed = ConfigPatch.parse(raw ?? {})
+    const { llm: savedLlm, customModels } = loadConfig()
+    const llm = { ...savedLlm, ...(parsed.llm ?? {}) }
+    const typed = parsed.llm?.apiKey?.trim() ?? ''
+    const apiKey = typed || resolveLlmKey(llm, customModels)
+    const keyHint = typed ? ' · 使用本次输入的 Key' : apiKey ? ' · 使用 .env 中的 Key' : ' · 未找到 Key'
+    const base = llm.baseUrl.replace(/\/+$/, '')
+    if (!base) return { ok: false, message: '没填 Base URL' }
+    const headers: Record<string, string> = { 'content-type': 'application/json' }
+    if (apiKey) headers.authorization = `Bearer ${apiKey}`
+    const t0 = Date.now()
+    try {
+      const res = await fetch(`${base}/models`, { headers, signal: AbortSignal.timeout(8000) })
+      if (res.ok) {
+        const j = (await res.json()) as { data?: { id: string }[] }
+        const n = j.data?.length ?? 0
+        const hit = j.data?.some((m) => m.id === llm.model)
+        return {
+          ok: true,
+          message: `连通（${Date.now() - t0}ms）· 接口返回 ${n} 个可用模型${hit ? ` · 含 ${llm.model}` : ` · 未见 ${llm.model}`}${keyHint}`
+        }
+      }
+    } catch {
+      /* /models 不通就退回发一条最小对话 */
+    }
+    try {
+      const res = await fetch(`${base}/chat/completions`, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({
+          model: llm.model,
+          max_tokens: 8,
+          messages: [{ role: 'user', content: '回复 ok' }]
+        }),
+        signal: AbortSignal.timeout(llm.provider === 'ollama' ? 30000 : 12000)
+      })
+      if (!res.ok) return { ok: false, message: `HTTP ${res.status}` }
+      return { ok: true, message: `对话可用（${Date.now() - t0}ms）${keyHint}` }
+    } catch (err) {
+      return { ok: false, message: String(err).slice(0, 120) }
+    }
+  })
+
+  ipcMain.handle('config:set', (_e, raw) => {
+    const patch = ConfigPatch.parse(raw)
+
+    // 密钥只在主进程写回 .env；config.json 只留端点与偏好
+    if (patch.accessSecret?.trim()) setZhihuSecret(patch.accessSecret.trim())
+    if (patch.llm?.apiKey?.trim()) setLlmApiKey(patch.llm.apiKey.trim())
+    if (patch.customModels) {
+      for (const m of patch.customModels) {
+        if (m.apiKey?.trim()) setModelApiKey(m.id, m.apiKey.trim())
+      }
+    }
+
+    saveConfig({
+      demoMode: patch.demoMode,
+      pet: patch.pet,
+      llm: patch.llm
+        ? {
+            provider: patch.llm.provider,
+            baseUrl: patch.llm.baseUrl,
+            model: patch.llm.model
+          }
+        : undefined,
+      customModels: patch.customModels?.map((m) => ({
+        id: m.id,
+        label: m.label,
+        baseUrl: m.baseUrl,
+        model: m.model
+      }))
+    })
+    broadcastPetConfig()
+    return true
+  })
+
+  /** 切换一条已保存的自定义模型（密钥统一来自 .env） */
+  ipcMain.handle(ipc.useModel, (_e, raw) => {
+    const { id } = z.object({ id: z.string().min(1) }).parse(raw)
+    const m = loadConfig().customModels.find((x) => x.id === id)
+    if (!m) return false
+    saveConfig({
+      llm: {
+        provider: 'custom',
+        baseUrl: m.baseUrl,
+        model: m.model
+      }
+    })
+    return true
+  })
+
+  /**
+   * 桌宠拖拽：渲染层用 requestAnimationFrame 驱动每一帧，主进程按光标算位移，
+   * 既保持主进程权威，又避免固定 16ms 定时器与高刷屏不同步。
+   */
+  ipcMain.on(ipc.petDrag, (_e, on: boolean) => {
+    if (on) beginPetDrag()
+    else endPetDrag()
+  })
+  ipcMain.on(ipc.petDragTick, () => tickPetDrag())
+
+  /** 右键菜单已在渲染层自绘，主进程只处理需要跨窗口的动作 */
+  ipcMain.handle(ipc.petSettings, () => {
+    focusMain()
+    getMainWindow()?.webContents.send(ipc.mainNav, 'settings')
+    return true
+  })
+  ipcMain.handle(ipc.petQuit, () => {
+    markQuitting()
+    app.quit()
+    return true
+  })
+
+  /** 气泡展开/收起时调整窗口大小，并告诉渲染层形象该靠哪一边 */
+  ipcMain.handle(ipc.petResize, (_e, mode: unknown) => resizePet(isPetSizeMode(mode) ? mode : 'idle'))
+
+  /** 桌宠里点「详情」：叫出主窗口并定位这一条 */
+  ipcMain.handle(ipc.petDetail, (_e, url: string) => {
+    const u = z.string().url().parse(url)
+    focusMain()
+    getMainWindow()?.webContents.send(ipc.focusItem, u)
+    return true
+  })
+
+  // 桌宠在气泡里存了卡：通知主窗口重新读库
+  ipcMain.handle(ipc.petSaved, () => {
+    getMainWindow()?.webContents.send(ipc.storeDirty)
+    return true
+  })
+
+  ipcMain.handle(ipc.petState, (e, state) => {
+    for (const w of BrowserWindow.getAllWindows()) {
+      if (w.id !== e.sender.id) w.webContents.send(ipc.petState, state)
+    }
+  })
+}
+
+/** 给条目补一个本地内容分类，发现页据此筛选（纯本地，不调接口） */
+function tagTopics<T extends { Title: string; Summary?: string; ContentText?: string }>(
+  items: T[]
+): (T & { topic: string })[] {
+  return items.map((it) => ({
+    ...it,
+    topic: topicOf(it.Title, String(it.Summary ?? it.ContentText ?? ''))
+  }))
+}
+
+
+
+function chunk(s: string, size: number): string[] {
+  const out: string[] = []
+  for (let i = 0; i < s.length; i += size) out.push(s.slice(i, i + size))
+  return out
+}
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))

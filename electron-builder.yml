@@ -1,0 +1,22 @@
+appId: com.kanshan.zhiyu
+productName: 看山知隅
+directories:
+  output: release
+  buildResources: resources
+files:
+  - out/**/*
+  - package.json
+extraResources:
+  - from: tools/zhihu-cli
+    to: zhihu-cli
+    filter: ["**/*"]
+  - from: data/fixtures
+    to: fixtures
+    filter: ["**/*"]
+mac:
+  category: public.app-category.productivity
+  target: [dmg]
+  icon: resources/icon.icns
+win:
+  target: [nsis]
+  icon: resources/icon.ico

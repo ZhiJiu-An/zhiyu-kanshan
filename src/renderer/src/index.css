@@ -1,0 +1,17 @@
+@import "tailwindcss";
+
+@theme {
+  --color-ink: #191919;
+  --color-paper: #fbfaf7;
+  --color-line: #e6e4de;
+  --color-accent: #1f6feb;
+}
+
+html, body, #root { height: 100%; }
+body {
+  margin: 0;
+  background: #f6f7f9;
+  color: #26323d;
+  font-family: 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+  -webkit-font-smoothing: antialiased;
+}

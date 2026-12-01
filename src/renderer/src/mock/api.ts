@@ -1,0 +1,201 @@
+/**
+ * 浏览器预览用的轻量后端。
+ *
+ * 什么时候生效：页面里没有 `window.api`（也就是不在 Electron 里跑）时，
+ * `main.tsx` / `pet.tsx` 会调 installMockApi() 把它挂上去。
+ *
+ * 热榜 / 搜索 / 额度 / 直答 都由 vite 中间件转给真实 zhihu-cli；
+ * 归类、设置没有对应的浏览器侧实现，保持本地模拟。
+ */
+import type { KnowledgeCard, QuotaItem } from '@shared/types'
+
+type ChunkHandler = (p: { requestId: string; chunk: string }) => void
+type DoneHandler = (p: { requestId: string; error?: string }) => void
+
+const chunkHandlers = new Set<ChunkHandler>()
+const doneHandlers = new Set<DoneHandler>()
+const focusHandlers = new Set<(url: string) => void>()
+
+function emit(handlers: Set<(p: never) => void>, payload: unknown) {
+  for (const h of handlers) (h as (p: unknown) => void)(payload)
+}
+
+function delay(ms: number) {
+  return new Promise<void>((r) => setTimeout(r, ms))
+}
+
+/** dev:ui 下由 vite 中间件代理到真实 zhihu-cli；静态打开 dist-ui 时直接报错 */
+async function devGet<T>(route: string, params: Record<string, string | number> = {}): Promise<T> {
+  if (!/^https?:$/.test(location.protocol)) {
+    throw new Error('浏览器预览需要 dev server：请用 npm run dev:ui')
+  }
+  const qs = new URLSearchParams(Object.entries(params).map(([k, v]) => [k, String(v)]))
+  const res = await fetch(`/__api/${route}?${qs}`)
+  if (!res.ok) {
+    const text = await res.text()
+    let msg = text
+    try {
+      msg = (JSON.parse(text) as { error?: string }).error ?? text
+    } catch {
+      /* 非 JSON 错误原样展示 */
+    }
+    throw new Error(msg)
+  }
+  return (await res.json()) as T
+}
+
+const store = {
+  config: {
+    demoMode: false,
+    hasSecret: true,
+    hasLlmKey: false,
+    pet: { feed: true, energy: true },
+    llm: { provider: 'deepseek', baseUrl: 'https://api.deepseek.com', model: 'deepseek-chat' }
+  }
+}
+
+/** 关键词归类，够前端调样式用 */
+function guessBase(title: string): { baseId: string; confidence: number; tags: string[] } {
+  const t = title
+  const table: [RegExp, string][] = [
+    [/马斯克|特斯拉|腾讯|阿里|理想|宁德|商业|公司|市值|营收/, 'business'],
+    [/模型|AI|芯片|编程|算法|技术|腾讯云/, 'tech'],
+    [/会议|元首|外交|台独|两岸|国台办|国际/, 'business'],
+    [/玻璃棒|数学|概率|如何评价|为什么/, 'learning'],
+    [/健康|睡眠|运动|医院/, 'life'],
+    [/历史|哲学|文化/, 'humanities'],
+    [/情感|恋爱|婚姻/, 'emotion'],
+    [/产品|体验|设计/, 'product']
+  ]
+  for (const [re, id] of table) if (re.test(t)) return { baseId: id, confidence: 0.82, tags: ['示例标签'] }
+  return { baseId: 'inbox', confidence: 0.35, tags: ['待归类'] }
+}
+
+export function installMockApi() {
+  if ((window as unknown as { api?: unknown }).api) return
+
+  const api = {
+    hot: async (limit: number) => {
+      const res = await devGet<{ items: unknown[]; fetchedAt?: number }>('hot', { limit })
+      return { items: res.items, demo: false, reason: '', fetchedAt: res.fetchedAt ?? Date.now() }
+    },
+    search: async (query: string, count: number, scope: 'zhihu' | 'global' = 'zhihu') => {
+      const res = await devGet<{ items: unknown[] }>('search', { query, count, scope })
+      return { ...res, demo: false, reason: '', scope }
+    },
+    /** 与主进程一致：失败时回落空列表并带回真实原因，不静默吞掉错误 */
+    favorites: async (limit = 20) => {
+      try {
+        return await devGet<{ items: unknown[]; demo: boolean; reason: string }>('favorites', { limit })
+      } catch (e) {
+        return { items: [], demo: true, reason: e instanceof Error ? e.message : String(e) }
+      }
+    },
+    quota: async () => devGet<QuotaItem[]>('quota'),
+
+    answer: (query: string) => {
+      const requestId = `web-${Date.now()}`
+      const done = (async () => {
+        const res = await fetch(
+          `/__api/answer?${new URLSearchParams({ query, model: 'zhida-fast-1p5' })}`
+        )
+        if (!res.ok) {
+          const text = await res.text()
+          let msg = text
+          try {
+            msg = (JSON.parse(text) as { error?: string }).error ?? text
+          } catch {
+            /* 非 JSON 错误原样展示 */
+          }
+          return { ok: false, error: msg }
+        }
+        if (!res.body) return { ok: false, error: '浏览器不支持流式响应' }
+        const reader = res.body.getReader()
+        const decoder = new TextDecoder()
+        for (;;) {
+          const { done: finished, value } = await reader.read()
+          if (finished) break
+          const chunk = decoder.decode(value, { stream: true })
+          if (chunk) emit(chunkHandlers as never, { requestId, chunk })
+        }
+        emit(doneHandlers as never, { requestId })
+        return { ok: true }
+      })()
+      return { requestId, done }
+    },
+    onAnswerChunk: (cb: ChunkHandler) => {
+      chunkHandlers.add(cb)
+      return () => {
+        chunkHandlers.delete(cb)
+      }
+    },
+    onAnswerDone: (cb: DoneHandler) => {
+      doneHandlers.add(cb)
+      return () => {
+        doneHandlers.delete(cb)
+      }
+    },
+
+    classify: async (title: string) => {
+      await delay(900)
+      return guessBase(title)
+    },
+
+    onPetState: () => () => {},
+    setPetState: async () => {},
+    notifySaved: async () => {},
+    onPetMute: () => () => {},
+    onStoreDirty: () => () => {},
+    petDrag: () => {},
+    petDragTick: () => {},
+    petSettings: async () => {},
+    petQuit: async () => {},
+    petResize: async () => ({ side: 'right' as const }),
+    onPetCmd: () => () => {},
+    petDetail: async () => {},
+    onMainNav: () => () => {},
+    onFocusItem: (cb: (url: string) => void) => {
+      focusHandlers.add(cb)
+      return () => {
+        focusHandlers.delete(cb)
+      }
+    },
+    showMain: async () => {},
+    showPet: async () => {},
+    hidePet: async () => {},
+
+    openExternal: async (url: string) => {
+      window.open(url, '_blank', 'noopener')
+    },
+
+    getConfig: async () => store.config,
+    setConfig: async (patch: Record<string, unknown>) => {
+      Object.assign(store.config, patch)
+      return store.config
+    },
+    useModel: async (id: string) => {
+      const models =
+        (store.config as unknown as { customModels?: { id: string; baseUrl: string; model: string }[] })
+          .customModels ?? []
+      const m = models.find((x) => x.id === id)
+      if (!m) return false
+      Object.assign(store.config, { llm: { provider: 'custom', baseUrl: m.baseUrl, model: m.model } })
+      return true
+    },
+    onConfigChanged: () => () => {},
+    petVisible: async () => true,
+    testLlm: async () => {
+      await delay(700)
+      return { ok: true, message: '预览模式：假装连上了（耗时 0.7s）' }
+    }
+  }
+
+  ;(window as unknown as { api: unknown }).api = api
+  // __mock 只作为「浏览器预览」标记：db 层据此跳过 30 分钟缓存
+  ;(window as unknown as { __mock: unknown }).__mock = {
+    store,
+    focus: (url: string) => emit(focusHandlers as never, url)
+  }
+}
+
+export type { KnowledgeCard }

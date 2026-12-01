@@ -1,0 +1,573 @@
+/**
+ * 主窗口外壳：路由、跨页状态、全局副作用与布局骨架。
+ *
+ * 页面正文拆到 `pages/`，通用部件拆到 `components/`，
+ * 本地偏好 Store 与导航常量在 `workspaceStore.ts`。
+ * 这里只负责把它们接起来，不承载页面细节。
+ */
+import React, { useState, useEffect, useRef, useCallback } from 'react'
+import { Plus } from 'lucide-react'
+import './styles/style.css'
+import { dayKey as dateOf, readDays, readingStreak, todayReadCount, visitDays } from '@/lib/activity'
+import { useApp } from '@/stores/app'
+import { migrateLegacyKnowledge } from '@/lib/migrate'
+import { loadPetSnapshot, LEVEL_SIZE, type PetSnapshot } from '@/lib/petSnapshot'
+import { feedOnce } from '@/lib/petEnergy'
+import type { PetState } from '@shared/contracts'
+import { normalizePetConfig } from '@shared/petConfig'
+
+import DiscoverPage from './DiscoverPage'
+import SettingsPage from './SettingsPage'
+import KnowledgeLibrary from './KnowledgeLibrary'
+import ZhihuToolbox from './ZhihuToolbox'
+import { toUiCard } from './bridge'
+import type { Card } from './data'
+
+import Heading from './components/Heading'
+import Sidebar from './components/Sidebar'
+import Topbar from './components/Topbar'
+import Toast from './components/Toast'
+import FloatingPet from './components/FloatingPet'
+import AddModal from './components/AddModal'
+import CardModal from './components/CardModal'
+import HomePage from './pages/HomePage'
+import PetPage from './pages/PetPage'
+import HistoryPage from './pages/HistoryPage'
+import {
+  defaults,
+  load,
+  migrate,
+  petTabs,
+  STORE_KEY,
+  type Page,
+  type PetTab,
+  type Store
+} from './workspaceStore'
+
+export default function Workspace() {
+  const [librarySection, setLibrarySection] = useState('收藏文章')
+  const [toolbox, setToolbox] = useState(false)
+  const [s, setS] = useState<Store>(load)
+  const [page, setPage] = useState<Page>('home')
+  const [toast, setToast] = useState('')
+  const [query, setQuery] = useState('')
+  const [search, setSearch] = useState({ q: '', n: 0 })
+  const [focusTarget, setFocusTarget] = useState<{ url: string; n: number } | null>(null)
+  const [modal, setModal] = useState<'add' | 'card' | null>(null)
+  const [selectedCard, setSelectedCard] = useState<Card | null>(null)
+  const [petTab, setPetTab] = useState<PetTab>('衣橱')
+  const [preview, setPreview] = useState<number | null>(null)
+  const [petState, setPetState] = useState<PetState>('idle')
+  const [showFloat, setShowFloat] = useState(false)
+  const [mobile, setMobile] = useState(false)
+  const [petVisible, setPetVisible] = useState(true)
+  const [snap, setSnap] = useState<PetSnapshot | null>(null)
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
+
+  const {
+    cards: storedCards,
+    loadCards,
+    saveNote,
+    saveAnswer,
+    moveCard,
+    deleteCard,
+    readingItems,
+    addReadingItem,
+    loadReadingItems,
+    persona,
+    loadPersona,
+    visits,
+    loadVisits,
+    checkInToday
+  } = useApp()
+
+  const todayKey = dateOf()
+  const visitSet = new Set(visitDays(visits))
+  const readDaySet = new Set(readDays(readingItems))
+  const todayReads = todayReadCount(readingItems, new Date())
+  const todayCards = storedCards.filter((c) => dateOf(c.createdAt) === todayKey).length
+  const streak = readingStreak([...readDaySet], new Date())
+  const finishedReads = readingItems.filter((r) => r.readAt).length
+  const pendingCount = readingItems.filter((r) => !r.readAt).length
+  const readPercent = readingItems.length
+    ? Math.round(((readingItems.length - pendingCount) / readingItems.length) * 100)
+    : 0
+
+  const refreshSnap = useCallback(async () => {
+    try {
+      setSnap(await loadPetSnapshot())
+    } catch {
+      /* 快照读失败时保留上一次的值 */
+    }
+  }, [])
+  const refreshPetVisible = useCallback(async () => {
+    try {
+      setPetVisible(await window.api.petVisible())
+    } catch {
+      /* 浏览器预览下没有真实浮宠窗口 */
+    }
+  }, [])
+
+  const view: PetSnapshot = snap ?? {
+    satiety: 0,
+    satietyMax: 10,
+    energyLeft: 0,
+    earned: 0,
+    cardCount: 0,
+    level: 1,
+    progress: 0,
+    levelSize: LEVEL_SIZE,
+    memories: []
+  }
+
+  const notify = (text: string) => {
+    setToast(text)
+    if (timer.current) clearTimeout(timer.current)
+    timer.current = setTimeout(() => setToast(''), 3500)
+  }
+  const patch = (p: Partial<Store>) => setS((v) => ({ ...v, ...p }))
+  const go = (p: Page) => {
+    setPage(p)
+    setMobile(false)
+    setQuery('')
+  }
+  /** 导入 / 重置后把 IndexedDB 派生的状态全部重新拉一遍 */
+  const reloadAll = () =>
+    void Promise.all([loadCards(), loadReadingItems(), loadVisits()])
+      .then(refreshSnap)
+      .then(() => loadPersona())
+
+  useEffect(() => {
+    void refreshSnap()
+  }, [refreshSnap])
+  useEffect(() => {
+    const onVis = () => {
+      if (document.visibilityState === 'visible') void refreshSnap()
+    }
+    document.addEventListener('visibilitychange', onVis)
+    return () => document.removeEventListener('visibilitychange', onVis)
+  }, [refreshSnap])
+  useEffect(() => {
+    void refreshPetVisible()
+    window.addEventListener('focus', refreshPetVisible)
+    return () => window.removeEventListener('focus', refreshPetVisible)
+  }, [refreshPetVisible])
+
+  // [PET] 皮肤与偏好由主进程配置持有，浮宠与主窗口共享同一份
+  useEffect(() => {
+    let alive = true
+    ;(async () => {
+      try {
+        const cfg = (await window.api.getConfig()) as { pet?: unknown }
+        const pet = normalizePetConfig(cfg?.pet)
+        if (!alive) return
+        patch({
+          skin: pet.skin,
+          quiet: pet.quiet,
+          muted: pet.muted,
+          reduced: pet.reduced,
+          reminders: pet.reminders,
+          quietHours: pet.quietHours
+        })
+        await window.api.setConfig({
+          pet: {
+            skin: pet.skin,
+            quiet: pet.quiet,
+            muted: pet.muted,
+            reduced: pet.reduced,
+            reminders: pet.reminders,
+            quietHours: pet.quietHours
+          }
+        })
+      } catch {
+        /* 取不到配置就用本地默认值 */
+      }
+    })()
+    return () => {
+      alive = false
+    }
+  }, [])
+
+  useEffect(() => {
+    const off = window.api.onConfigChanged((p) => {
+      setS((v) => {
+        const n = normalizePetConfig({ ...v, ...p })
+        return {
+          ...v,
+          skin: n.skin,
+          quiet: n.quiet,
+          muted: n.muted,
+          reduced: n.reduced,
+          reminders: n.reminders,
+          quietHours: n.quietHours
+        }
+      })
+    })
+    return () => off()
+  }, [])
+
+  useEffect(() => {
+    void migrateLegacyKnowledge().then(() =>
+      Promise.all([loadCards(), loadReadingItems(), loadVisits()])
+    )
+  }, [loadCards, loadReadingItems, loadVisits])
+
+  // [BACKEND] 知识卡与归档状态都以 IndexedDB 为准
+  useEffect(() => {
+    setS((v) => ({ ...v, cards: storedCards.map((c) => toUiCard(c)) }))
+    void refreshSnap()
+  }, [storedCards, refreshSnap])
+
+  // [BACKEND] 桌宠右键菜单「桌宠设置」→ 主窗口切页；桌宠收卡 → 主窗口重新读库
+  useEffect(() => {
+    const offNav = window.api.onMainNav((p) => {
+      if (p === 'discover' || p === 'library' || p === 'settings') setPage(p as Page)
+      else if (p === 'persona') {
+        setPage('pet')
+        setPetTab('性格')
+      }
+    })
+    const offDirty = window.api.onStoreDirty(() => {
+      void loadCards()
+      void refreshSnap()
+    })
+    const offFocus = window.api.onFocusItem((url) => {
+      if (!url) return
+      setPage('discover')
+      setMobile(false)
+      setFocusTarget((f) => ({ url, n: (f?.n ?? 0) + 1 }))
+    })
+    return () => {
+      offNav()
+      offDirty()
+      offFocus()
+    }
+  }, [loadCards, refreshSnap])
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(STORE_KEY, JSON.stringify(s))
+    } catch {
+      setToast('本地存储失败，请导出数据备份。')
+    }
+  }, [s])
+  useEffect(() => {
+    document.documentElement.classList.toggle('reduce-motion', s.reduced)
+  }, [s.reduced])
+  useEffect(() => {
+    const f = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setModal(null)
+    }
+    window.addEventListener('keydown', f)
+    return () => window.removeEventListener('keydown', f)
+  }, [])
+
+  const checkin = async () => {
+    if (visitSet.has(todayKey)) return
+    const added = await checkInToday()
+    notify(added ? '今日打卡成功。很高兴今天也见到你！' : '今天已经打过卡啦，休息也很重要。')
+  }
+
+  const feedPet = async () => {
+    try {
+      const r = await feedOnce()
+      await refreshSnap()
+      if (!r.ok) {
+        notify(
+          r.reason === 'full'
+            ? `看山已经吃饱啦（${r.energy.satiety}/${view.satietyMax}）`
+            : '还没攒够能量，先去发现页收一张知识卡吧'
+        )
+        return
+      }
+      setPetState('eating')
+      notify(`看山吃得很开心 · 饱食度 ${r.energy.satiety}/${view.satietyMax}`)
+      setTimeout(() => setPetState('idle'), 2200)
+    } catch {
+      notify('喂食失败，请稍后再试')
+    }
+  }
+
+  const applySkin = async () => {
+    if (preview === null) return
+    patch({ skin: preview })
+    try {
+      await window.api.setConfig({ pet: { skin: preview } })
+    } catch {
+      notify('桌面看山暂时没有响应，装扮已保存在本机')
+    }
+    setPreview(null)
+    notify('新装扮已应用到桌面看山')
+  }
+
+  const petTabKey = (e: React.KeyboardEvent) => {
+    if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return
+    e.preventDefault()
+    const i = petTabs.indexOf(petTab)
+    const next = petTabs[(i + (e.key === 'ArrowRight' ? 1 : petTabs.length - 1)) % petTabs.length]
+    setPetTab(next)
+    document.getElementById(`pet-tab-${next}`)?.focus()
+  }
+
+  // 性格卡 → 性格详情：切到「性格」Tab 并把详情面板滚进视口
+  useEffect(() => {
+    void loadPersona()
+  }, [loadPersona])
+  const personaScroll = useRef(false)
+  const scrollToPersona = () =>
+    document
+      .getElementById('pet-panel-性格')
+      ?.scrollIntoView({ block: 'start', behavior: s.reduced ? 'auto' : 'smooth' })
+  const openPersonality = () => {
+    if (petTab === '性格') {
+      requestAnimationFrame(scrollToPersona)
+      return
+    }
+    personaScroll.current = true
+    setPetTab('性格')
+  }
+  useEffect(() => {
+    if (petTab !== '性格' || !personaScroll.current) return
+    personaScroll.current = false
+    requestAnimationFrame(scrollToPersona)
+  }, [petTab, s.reduced])
+
+  return (
+    <div className="app">
+      <Sidebar
+        page={page}
+        mobile={mobile}
+        cardCount={s.cards.length}
+        userName={s.userName}
+        petVisible={petVisible}
+        toolbox={toolbox}
+        showFloat={showFloat}
+        onGo={go}
+        onOpenToolbox={() => {
+          setToolbox(true)
+          setMobile(false)
+        }}
+        onTogglePet={async () => {
+          try {
+            if (petVisible) {
+              await window.api.hidePet()
+              notify('已收起桌面看山')
+            } else {
+              await window.api.showPet()
+              notify('已唤出桌面看山')
+            }
+            await refreshPetVisible()
+          } catch {
+            notify('桌宠窗口不可用')
+            await refreshPetVisible()
+          }
+        }}
+        onToggleFloat={() => {
+          setShowFloat((v) => !v)
+          notify('页面内浮宠演示，可拖动；非系统常驻窗口')
+        }}
+      />
+
+      <div className="shell">
+        <Topbar
+          page={page}
+          query={query}
+          onQuery={setQuery}
+          onToggleMobile={() => setMobile(!mobile)}
+          onSubmitSearch={() => {
+            if (!query.trim()) return
+            setPage('discover')
+            setSearch((v) => ({ q: query, n: v.n + 1 }))
+          }}
+          onSettings={() => go('settings')}
+          onAdd={() => setModal('add')}
+        />
+        <main>
+          {page === 'discover' && (
+            <DiscoverPage notify={notify} initialSearch={search} focusTarget={focusTarget} />
+          )}
+          {page === 'settings' && (
+            <SettingsPage
+              s={s}
+              patch={patch}
+              notify={notify}
+              snapshot={s}
+              onImport={(v) => {
+                if (v && typeof v === 'object') setS(migrate(v as Partial<Store>))
+                reloadAll()
+              }}
+              onReset={() => {
+                setS(defaults)
+                reloadAll()
+              }}
+            />
+          )}
+          {page === 'home' && (
+            <HomePage
+              name={s.name}
+              skin={s.skin}
+              petState={petState}
+              view={view}
+              persona={persona}
+              readingItems={readingItems}
+              cards={s.cards}
+              visits={visits}
+              visitSet={visitSet}
+              todayKey={todayKey}
+              todayReads={todayReads}
+              todayCards={todayCards}
+              pendingCount={pendingCount}
+              readPercent={readPercent}
+              onGo={go}
+              onLibrarySection={setLibrarySection}
+              onCheckin={checkin}
+              onOpenCard={(c) => {
+                setSelectedCard(c)
+                setModal('card')
+              }}
+            />
+          )}
+          {page === 'library' && (
+            <div className="library-page">
+              <Heading
+                label="把读过的，变成自己的"
+                sub="收藏管理阅读，知识卡留下收获。两条线，清清楚楚。"
+                action={
+                  <button className="button" onClick={() => setModal('add')}>
+                    <Plus size={16} />
+                    添加内容
+                  </button>
+                }
+              />
+              <KnowledgeLibrary
+                section={librarySection}
+                onSection={setLibrarySection}
+                query={query}
+                onQuery={setQuery}
+                onOpen={(c) => {
+                  setSelectedCard(c)
+                  setModal('card')
+                }}
+                notify={notify}
+              />
+            </div>
+          )}
+          {page === 'pet' && (
+            <PetPage
+              name={s.name}
+              skin={s.skin}
+              preview={preview}
+              petState={petState}
+              petTab={petTab}
+              view={view}
+              persona={persona}
+              onPreview={setPreview}
+              onApplySkin={applySkin}
+              onPetTab={setPetTab}
+              onPetTabKey={petTabKey}
+              onFeed={feedPet}
+              onPet={() => {
+                setPetState('growing')
+                notify('看山：能一起探索世界，真好！')
+                setTimeout(() => setPetState('idle'), 1800)
+              }}
+              onOpenPersonality={openPersonality}
+              onGo={go}
+            />
+          )}
+          {page === 'history' && (
+            <HistoryPage
+              visits={visits}
+              visitSet={visitSet}
+              readDaySet={readDaySet}
+              readingItems={readingItems}
+              cards={s.cards}
+              storedCardCount={storedCards.length}
+              streak={streak}
+              finishedReads={finishedReads}
+              todayKey={todayKey}
+              notify={notify}
+            />
+          )}
+          <footer className="page-footer">
+            <span>看山 · 知隅</span> 知识有出处，好奇有归处。
+            <span className="push">
+              <span className="online-dot" />
+              本地前端体验 · 无后台连接
+            </span>
+          </footer>
+        </main>
+      </div>
+
+      {modal && (
+        <div
+          className="overlay"
+          onMouseDown={(e) => {
+            if (e.target === e.currentTarget) setModal(null)
+          }}
+        >
+          <section
+            className="modal"
+            role="dialog"
+            aria-modal="true"
+            aria-label={modal === 'add' ? '添加内容' : '知识卡详情'}
+          >
+            {modal === 'add' && (
+              <AddModal
+                onClose={() => setModal(null)}
+                onSubmit={(input) =>
+                  addReadingItem({ url: input.url, title: input.title, source: 'manual' })
+                }
+                onDone={(added) => {
+                  setModal(null)
+                  go('library')
+                  setLibrarySection('收藏文章')
+                  notify(added ? '已加入收藏文章 · 待读' : '这条链接已收藏，不重复添加')
+                }}
+              />
+            )}
+            {modal === 'card' && selectedCard && (
+              <CardModal
+                card={selectedCard}
+                onClose={() => setModal(null)}
+                onChange={setSelectedCard}
+                onSaveAnswer={(id, answer) => void saveAnswer(id, answer)}
+                onSaveNote={(id, note) => void saveNote(id, note)}
+                onMove={(id, baseId) => void moveCard(id, baseId)}
+                onDelete={(id) => void deleteCard(id)}
+                notify={notify}
+              />
+            )}
+          </section>
+        </div>
+      )}
+
+      {showFloat && (
+        <FloatingPet
+          skin={s.skin}
+          name={s.name}
+          quiet={s.quiet}
+          muted={s.muted}
+          onDiscover={() => go('discover')}
+          onLibrary={() => go('library')}
+          onToggleMute={() => patch({ muted: !s.muted })}
+          onHide={() => setShowFloat(false)}
+        />
+      )}
+      {toolbox && (
+        <ZhihuToolbox
+          onClose={() => setToolbox(false)}
+          onNavigate={(target, question) => {
+            setToolbox(false)
+            go(target)
+            if (target === 'discover' && question) {
+              setQuery(question)
+              setSearch((v) => ({ q: question, n: v.n + 1 }))
+            }
+          }}
+        />
+      )}
+      {toast && <Toast text={toast} onClose={() => setToast('')} />}
+    </div>
+  )
+}

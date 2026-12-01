@@ -1,0 +1,77 @@
+/**
+ * 主进程 ↔ 渲染进程的唯一契约：只有通道名与类型，不含校验实现。
+ * 入参 schema 在主进程 src/main/schemas.ts，避免 zod 进入 preload。
+ */
+import type { HotItem } from './types'
+
+export const ipc = {
+  hot: 'zhihu:hot',
+  search: 'zhihu:search',
+  answer: 'zhihu:answer',
+  answerChunk: 'zhihu:answer:chunk',
+  answerDone: 'zhihu:answer:done',
+  favorites: 'zhihu:favorites',
+  quota: 'zhihu:quota',
+  classify: 'llm:classify',
+  llmTest: 'llm:test',
+  /** 启用一条已保存的自定义模型 */
+  useModel: 'config:use-model',
+  // 窗口控制
+  petShow: 'win:pet:show',
+  petHide: 'win:pet:hide',
+  /** 主窗口查询浮宠窗口是否真的可见 */
+  petVisible: 'win:pet:visible',
+  mainShow: 'win:main:show',
+  petState: 'pet:state',
+  petSaved: 'pet:saved',
+  petMute: 'pet:mute',
+  /** 桌宠 → 主进程：拖拽开始 / 每帧 / 结束 */
+  petDrag: 'pet:drag',
+  petDragTick: 'pet:drag-tick',
+  storeDirty: 'store:dirty',
+  /** 主进程 → 桌宠：菜单点了「发现 / 搜索 / 喂食」 */
+  petCmd: 'pet:cmd',
+  /** 桌宠 → 主进程：气泡出现时把窗口放大，收起时缩回去 */
+  petResize: 'pet:resize',
+  /** 桌宠 → 主进程：跳到主窗口看这条的详情 */
+  petDetail: 'pet:detail',
+  /** 桌宠右键菜单 → 打开主窗口的设置页 */
+  petSettings: 'win:pet:settings',
+  /** 桌宠右键菜单 → 退出应用 */
+  petQuit: 'app:quit',
+  /** 主进程 → 主窗口：切到指定页 */
+  mainNav: 'main:nav',
+  /** 主进程 → 主窗口：定位某条内容 */
+  focusItem: 'main:focus-item',
+  /** 主进程 → 所有窗口：桌宠配置（皮肤 / 偏好）已变更 */
+  configChanged: 'config:changed',
+  // 系统
+  openExternal: 'shell:open'
+} as const
+
+/** 热榜响应：主进程缓存命中时 fetchedAt 为首次拉取时间（ms） */
+export interface HotResponse {
+  items: HotItem[]
+  demo: boolean
+  reason: string
+  fetchedAt: number
+}
+
+export interface ClassifyResult {
+  baseId: string
+  tags: string[]
+  confidence: number
+}
+
+/** 主进程返回的窗口展开方向，渲染层据此切换形象对齐 */
+export interface PetResizeResult {
+  side: 'left' | 'right'
+}
+
+/** 桌宠的七个状态，驱动 SVG 动画 */
+export type PetState =
+  | 'idle' | 'thinking' | 'sharing' | 'waiting' | 'eating' | 'growing' | 'sleeping'
+
+/** 右键菜单发过来的动作 */
+export type PetCmd = 'discover' | 'search' | 'feed'
+export type PetSize = 'idle' | 'compact' | 'bubble'

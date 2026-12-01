@@ -1,0 +1,11 @@
+.library-explanation{font-size:var(--fs-body);color:#94a0b3;line-height:1.9;margin:-3px 0 19px}.library-main-tabs>button{font-size:15px}.library-articles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}.library-article{display:flex;align-items:flex-start;gap:16px;border:1px solid #e5eaf2;background:#fff;border-radius:12px;padding:19px}.library-cover{width:68px;height:88px;flex-shrink:0;border-radius:9px;color:#ffffffb0}.library-article-copy{flex:1;min-width:0}.library-article-copy .text-title{font-size:var(--fs-body);min-height:0;margin:9px 0;line-height:1.8}.library-article-copy>h3{font-size:var(--fs-body);margin:9px 0;line-height:1.8;overflow-wrap:anywhere}.library-article-copy>p{font-size:var(--fs-aux);margin:7px 0 10px}.library-article-copy .button-row{gap:15px}.library-article-copy .text-button{font-size:var(--fs-aux)}.library-link-icon{width:68px;height:75px;border-radius:9px;background:#edf2fb;color:#8da5cf;display:grid;place-items:center;flex-shrink:0}.link-note{font-size:var(--fs-aux);color:#9eabbd;display:block;margin-top:12px}.link-note textarea{display:block;width:100%;font-size:var(--fs-body);margin-top:7px;background:#fafbfd}.library-articles>.empty,.library-articles>.empty-state{grid-column:1/-1}
+/* 分类筛选数量 */
+.filter-row .filter-count{font-size:var(--fs-micro);opacity:.62;margin-left:2px;font-variant-numeric:tabular-nums}
+.filter-row button.active .filter-count{opacity:.85}
+/* 收藏文章整行可点开详情 */
+.library-article{cursor:pointer;transition:border-color .18s ease,box-shadow .18s ease,transform .18s ease}
+.library-article:hover{border-color:#cdd9ee;box-shadow:0 8px 22px rgba(45,84,150,.08);transform:translateY(-1px)}
+.library-article:focus-visible{outline:2px solid #8fb0e8;outline-offset:2px}
+.library-article .text-button{cursor:pointer}
+@media(max-width:1024px){.library-articles{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:760px){.library-articles{grid-template-columns:1fr}.library-article{padding:15px;gap:12px}.library-cover,.library-link-icon{width:47px;height:63px}}

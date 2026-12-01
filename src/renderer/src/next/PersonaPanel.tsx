@@ -1,0 +1,166 @@
+/**
+ * 知识人格面板（真实后端）
+ *
+ * [BACKEND] 来自 lib/persona.ts：长期主人格 + 近 30 天副人格、四轴占比、样本量、防抖状态。
+ * 底部的「8 个锚点类型」是人格文案用的固定类型表，只作参照，不参与计算。
+ */
+import { useEffect, useMemo } from 'react'
+import { Sparkles } from 'lucide-react'
+import { KNOWLEDGE_BASES } from '@shared/types'
+import { useApp } from '@/stores/app'
+import { AXES, MIN_SAMPLE, baseOfType, statusChips, type PersonaBlock } from '@/lib/persona'
+import { ANCHOR_TYPES, groupOf } from '@/lib/personaCopy'
+
+export default function PersonaPanel() {
+  const { persona, cards, loadPersona, refreshPersona } = useApp()
+
+  useEffect(() => {
+    void loadPersona()
+    void refreshPersona()
+  }, [loadPersona, refreshPersona])
+
+  const dist = useMemo(() => {
+    const counts = new Map<string, number>()
+    let total = 0
+    for (const c of cards) {
+      if (c.baseId === 'inbox') continue
+      counts.set(c.baseId, (counts.get(c.baseId) ?? 0) + 1)
+      total += 1
+    }
+    const rows = KNOWLEDGE_BASES.filter((b) => b.id !== 'inbox').map((b) => {
+      const count = counts.get(b.id) ?? 0
+      return { id: b.id, name: b.name, count, pct: total ? Math.round((count / total) * 100) : 0 }
+    })
+    return { rows, total }
+  }, [cards])
+
+  const main = persona?.main ?? null
+  const recent = persona?.recent ?? null
+  const chips = statusChips(persona)
+  /** 收件箱不参与人格计算，单独告知用户有多少张未计入 */
+  const inboxCount = useMemo(() => cards.filter((c) => c.baseId === 'inbox').length, [cards])
+
+  return (
+    <div className="panel personality-panel">
+      <h2>你读过的世界，成为它的表达</h2>
+      <p>以下由已归类知识卡按固定规则计算，不是心理测评，也不会改变回答的事实与来源。</p>
+
+      {main ? (
+        <>
+          <div style={{ display: 'flex', alignItems: 'baseline', gap: 12, marginTop: 6 }}>
+            <strong style={{ fontSize: 30, letterSpacing: 4 }}>{main.type ?? '——'}</strong>
+            <span className="fine-print">长期 · {main.sample} 张</span>
+          </div>
+          {recent && (
+            <p className="fine-print" style={{ marginTop: 4 }}>
+              近 30 天 <b>{recent.type ?? '——'}</b>
+              {recent.fallback ? ' · 样本不足，沿用长期' : ` · ${recent.sample} 张`}
+            </p>
+          )}
+
+          <div style={{ marginTop: 16 }}>
+            {AXES.map((a) => {
+              const pct = main.axes[a.key]
+              const leadFirst = pct > 50
+              const tie = pct === 50
+              const share = tie ? 50 : leadFirst ? pct : 100 - pct
+              const weak = main.undetermined.includes(a.key)
+              return (
+                <div className="trait" key={a.key}>
+                  <div>
+                    <span>
+                      {a.first}/{a.second}
+                      {weak && <span className="mini-tag" style={{ marginLeft: 6 }}>中间型</span>}
+                    </span>
+                    <strong>{share}%</strong>
+                  </div>
+                  <div className="progress">
+                    <i style={{ width: `${share}%`, opacity: weak ? 0.45 : 1 }} />
+                  </div>
+                </div>
+              )
+            })}
+          </div>
+
+          {chips.length > 0 && (
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 12 }}>
+              {chips.map((t) => (
+                <span key={t} className="mini-tag">
+                  {t}
+                </span>
+              ))}
+            </div>
+          )}
+        </>
+      ) : (
+        <>
+          <div className="soft-box" style={{ marginTop: 10 }}>
+            <Sparkles />
+            <h3>观察中，再收几张就能看出倾向</h3>
+            <p>
+              已归类 {dist.total} 张，满 {MIN_SAMPLE} 张生成第一版。
+            </p>
+          </div>
+        </>
+      )}
+
+      <p className="fine-print" style={{ marginTop: 10 }}>
+        样本口径：仅统计已归类的知识卡（{dist.total} 张）
+        {inboxCount > 0 ? `，收件箱内的 ${inboxCount} 张不计入` : '，收件箱不计入'}。
+      </p>
+
+      <h3 style={{ marginTop: 22 }}>知识分布</h3>
+      {dist.rows.map((r) => (
+        <div className="trait" key={r.id}>
+          <div>
+            <span>{r.name}</span>
+            <strong>
+              {r.count} 张 · {r.pct}%
+            </strong>
+          </div>
+          <div className="progress">
+            <i style={{ width: `${r.pct}%` }} />
+          </div>
+        </div>
+      ))}
+
+      <h3 style={{ marginTop: 22 }}>八种锚点性格</h3>
+      <p className="fine-print" style={{ marginTop: 4 }}>
+        主人格落在哪一种，桌宠就用对应的表达；其余混合类型按气质组回落。
+      </p>
+      <div className="anchor-types">
+        {ANCHOR_TYPES.map((a) => {
+          const name = KNOWLEDGE_BASES.find((b) => b.id === a.base)?.name ?? '综合'
+          const current = main?.type === a.type
+          const group = groupOf(a.type)
+          return (
+            <div
+              className={`anchor-type${current ? ' current' : ''}`}
+              data-group={group}
+              key={a.type}
+            >
+              <strong>
+                {a.type}
+                {current && <em>当前</em>}
+              </strong>
+              <i className="anchor-group">{group}</i>
+              <span>{name}</span>
+              <small>{a.line}</small>
+            </div>
+          )
+        })}
+      </div>
+      <p className="fine-print">
+        人格来自后端「长期累计 + 近 30 天滚动窗口」，只影响桌宠的表达方式，不改变回答的事实与来源。
+      </p>
+    </div>
+  )
+}
+
+/** 供后续可能的详情页复用 */
+export function axisShare(block: PersonaBlock, axis: 'EI' | 'SN' | 'TF' | 'JP'): number {
+  const a = AXES.find((x) => x.key === axis)
+  if (!a) return 0
+  const pct = block.axes[axis]
+  return pct > 50 ? pct : 100 - pct
+}

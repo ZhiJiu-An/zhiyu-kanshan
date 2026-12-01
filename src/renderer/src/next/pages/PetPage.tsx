@@ -1,0 +1,227 @@
+/**
+ * 看山伙伴。
+ * [MOCK] 皮肤/共同记忆/成长值本地演示；性格面板与桌宠窗口来自后端。
+ */
+import React from 'react'
+import { ArrowRight, BookOpen, Heart, Sparkles, Utensils, Zap } from 'lucide-react'
+import type { PetState } from '@shared/contracts'
+import { PetAvatar } from '@/pet/PetAvatar'
+import type { PetSnapshot } from '@/lib/petSnapshot'
+import type { Persona } from '@/lib/persona'
+import Heading from '../components/Heading'
+import PersonaPanel from '../PersonaPanel'
+import PersonalityHighlight, { MOCK_PERSONALITY } from '../PersonalityHighlight'
+import { skins } from '../data'
+import { petStateLabel, petTabs, type Page, type PetTab } from '../workspaceStore'
+
+interface Props {
+  name: string
+  skin: number
+  preview: number | null
+  petState: PetState
+  petTab: PetTab
+  view: PetSnapshot
+  persona: Persona | null
+  onPreview: (i: number | null) => void
+  onApplySkin: () => void
+  onPetTab: (t: PetTab) => void
+  onPetTabKey: (e: React.KeyboardEvent) => void
+  onFeed: () => void
+  onPet: () => void
+  onOpenPersonality: () => void
+  onGo: (p: Page) => void
+}
+
+export default function PetPage({
+  name,
+  skin,
+  preview,
+  petState,
+  petTab,
+  view,
+  persona,
+  onPreview,
+  onApplySkin,
+  onPetTab,
+  onPetTabKey,
+  onFeed,
+  onPet,
+  onOpenPersonality,
+  onGo
+}: Props) {
+  const active = preview ?? skin
+
+  return (
+    <>
+      <Heading
+        label="你好，我是你的看山"
+        sub="换的是衣服，不变的是一起读过的世界。"
+        action={
+          <span className="pill">
+            <Heart size={15} />
+            陪伴不需要赶进度
+          </span>
+        }
+      />
+      <div className="pet-layout">
+        <section className="pet-showcase" style={{ background: skins[active].color }}>
+          <span className="pill light">
+            {preview !== null ? '正在试穿' : '当前装扮'} · {skins[active].tag}
+          </span>
+          <div className="showcase-stars">
+            ✦ <span>✧</span> ✦
+          </div>
+          <PetAvatar skin={active} state={petState} size={290} label={name} />
+          <h2>
+            {name} <span className="level">Lv.{view.level}</span>
+          </h2>
+          <p>{skins[active].desc}</p>
+          <div className="progress-label">
+            <span>本级成长</span>
+            <strong>
+              {view.progress} <small>/ {view.levelSize}</small>
+            </strong>
+          </div>
+          <div className="progress">
+            <i style={{ width: `${Math.round((view.progress / view.levelSize) * 100)}%` }} />
+          </div>
+          <div className="button-row">
+            <button className="button primary" onClick={onFeed}>
+              <Utensils size={16} />
+              喂一口 · 待用 {view.energyLeft}
+            </button>
+            <button className="button" onClick={onPet}>
+              <Heart size={16} />
+              摸摸头
+            </button>
+          </div>
+          {preview !== null && (
+            <div className="button-row">
+              <button className="button primary" onClick={onApplySkin}>
+                应用这套装扮
+              </button>
+              <button className="text-button" onClick={() => onPreview(null)}>
+                取消试穿
+              </button>
+            </div>
+          )}
+          <div className="showcase-status">
+            当前状态：{petStateLabel[petState]} · 外观不会改变性格
+          </div>
+        </section>
+        <section>
+          <div className="pet-metrics">
+            <PersonalityHighlight
+              main={persona?.main ?? MOCK_PERSONALITY.main}
+              recent={persona?.main ? persona.recent ?? null : MOCK_PERSONALITY.recent}
+              demo={!persona?.main}
+              onOpen={onOpenPersonality}
+            />
+            {[
+              {
+                icon: Utensils,
+                label: '饱食度',
+                value: `${view.satiety}/${view.satietyMax}`,
+                sub: '每 3 小时自然消耗 1 点'
+              },
+              { icon: Zap, label: '待用能量', value: view.energyLeft, sub: '每收一张知识卡 +1' },
+              {
+                icon: BookOpen,
+                label: '知识卡',
+                value: view.cardCount,
+                sub: `累计收下 ${view.earned} 张`
+              }
+            ].map((m) => (
+              <div className="panel" key={m.label}>
+                <m.icon size={20} />
+                <span>{m.label}</span>
+                <strong>{m.value}</strong>
+                <small>{m.sub}</small>
+              </div>
+            ))}
+          </div>
+          <div className="tabs" role="tablist" aria-label="看山伙伴">
+            {petTabs.map((t) => (
+              <button
+                key={t}
+                id={`pet-tab-${t}`}
+                role="tab"
+                aria-selected={petTab === t}
+                aria-controls={`pet-panel-${t}`}
+                tabIndex={petTab === t ? 0 : -1}
+                className={petTab === t ? 'active' : ''}
+                onClick={() => onPetTab(t)}
+                onKeyDown={onPetTabKey}
+              >
+                {t}
+              </button>
+            ))}
+          </div>
+          {petTab === '衣橱' && (
+            <div
+              id="pet-panel-衣橱"
+              role="tabpanel"
+              aria-labelledby="pet-tab-衣橱"
+              className="skin-grid"
+            >
+              {skins.map((sk, i) => (
+                <button
+                  key={sk.name}
+                  className={`skin-card ${skin === i ? 'selected' : ''} ${preview === i ? 'preview' : ''}`}
+                  aria-pressed={skin === i}
+                  onClick={() => onPreview(i)}
+                  style={{ background: sk.color }}
+                >
+                  <PetAvatar skin={i} state="idle" size={64} label={sk.name} />
+                  <strong>{sk.name}</strong>
+                  <small>{skin === i ? '✓ 正在穿着' : preview === i ? '试穿中' : '点击试穿'}</small>
+                </button>
+              ))}
+            </div>
+          )}
+          {petTab === '性格' && (
+            <div id="pet-panel-性格" role="tabpanel" aria-labelledby="pet-tab-性格">
+              <PersonaPanel />
+            </div>
+          )}
+          {petTab === '共同记忆' && (
+            <div
+              id="pet-panel-共同记忆"
+              role="tabpanel"
+              aria-labelledby="pet-tab-共同记忆"
+              className="panel memory-list"
+            >
+              <h2>{view.memories.length ? '我们的故事，才刚刚开始' : '还没有共同记忆'}</h2>
+              {view.memories.length ? (
+                view.memories.map((m) => (
+                  <div className="memory" key={m.id}>
+                    <span>
+                      <Sparkles size={17} />
+                    </span>
+                    <div>
+                      <small>
+                        {m.baseName} · {new Date(m.at).toLocaleDateString('zh-CN')}
+                      </small>
+                      <h3>{m.title}</h3>
+                      <p>知识留在这里，陪伴也留在这里。</p>
+                    </div>
+                  </div>
+                ))
+              ) : (
+                <div className="empty">
+                  <Sparkles size={26} />
+                  <h3>还没有共同记忆</h3>
+                  <p>去发现页收下第一张知识卡，我们就有了第一段共同记忆。</p>
+                  <button className="button primary" onClick={() => onGo('discover')}>
+                    去收一张卡
+                    <ArrowRight size={15} />
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
+        </section>
+      </div>
+    </>
+  )
+}

@@ -1,0 +1,267 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+
+/** 内存假库：只实现 backup.ts 用到的 Dexie 子集。
+ *  vi.mock 会被提升到文件顶部，所以用 vi.hoisted 一并提升定义。 */
+const fake = vi.hoisted(() => {
+  type Row = Record<string, unknown>
+  class FakeTable {
+    rows = new Map<string, Row>()
+    constructor(private key: string) {}
+    async toArray(): Promise<Row[]> {
+      return [...this.rows.values()]
+    }
+    async bulkPut(items: Row[]): Promise<void> {
+      for (const it of items) this.rows.set(String(it[this.key]), it)
+    }
+    async clear(): Promise<void> {
+      this.rows.clear()
+    }
+    async delete(k: string): Promise<void> {
+      this.rows.delete(k)
+    }
+    seed(items: Row[]): void {
+      for (const it of items) this.rows.set(String(it[this.key]), it)
+    }
+  }
+  return {
+    cards: new FakeTable('id'),
+    readingItems: new FakeTable('id'),
+    visits: new FakeTable('day'),
+    kv: new FakeTable('key'),
+    transaction: async (..._args: unknown[]) => {
+      const fn = _args[_args.length - 1] as () => Promise<void>
+      return fn()
+    }
+  }
+})
+
+vi.mock('@/db', () => ({ db: fake }))
+
+import {
+  BACKUP_FORMAT,
+  BACKUP_VERSION,
+  applyBackup,
+  backupFileName,
+  clearLocalData,
+  collectBackup,
+  parseBackup
+} from './backup'
+import type { KnowledgeBaseId } from '@shared/types'
+
+const card = (id: string, baseId: KnowledgeBaseId = 'tech') => ({
+  id,
+  title: `卡 ${id}`,
+  conclusion: '',
+  points: [] as string[],
+  excerpt: '',
+  source: {
+    author: '',
+    platform: 'zhihu' as const,
+    url: '',
+    snapshot: { voteUp: 0, comment: 0, savedAt: 1 }
+  },
+  baseId,
+  tags: [] as string[],
+  note: '',
+  confidence: 1,
+  originalAlive: true,
+  createdAt: 1,
+  updatedAt: 1
+})
+
+const reading = (id: string, url = `https://z.cn/${id}`) => ({
+  id,
+  url,
+  title: id,
+  author: '',
+  summary: '',
+  platform: 'zhihu' as const,
+  source: 'manual' as const,
+  addedAt: 1,
+  readAt: null
+})
+
+beforeEach(async () => {
+  await Promise.all([fake.cards.clear(), fake.readingItems.clear(), fake.visits.clear(), fake.kv.clear()])
+})
+
+describe('collectBackup', () => {
+  it('把四张表全部收进备份，并带上 format / version', async () => {
+    fake.cards.seed([card('c1'), card('c2')])
+    fake.readingItems.seed([reading('r1')])
+    fake.visits.seed([{ day: '2026-12-01', at: 1 }])
+
+    const b = await collectBackup({ userName: '枳杦' })
+
+    expect(b.format).toBe(BACKUP_FORMAT)
+    expect(b.version).toBe(BACKUP_VERSION)
+    expect(b.db.cards).toHaveLength(2)
+    expect(b.db.readingItems).toHaveLength(1)
+    expect(b.db.visits).toHaveLength(1)
+    expect(b.prefs).toEqual({ userName: '枳杦' })
+  })
+
+  it('kv 只导出白名单内的键', async () => {
+    fake.kv.seed([
+      { key: 'petEnergy', value: { earned: 12 }, at: 1 },
+      { key: 'knowledgePersona', value: { main: null }, at: 1 },
+      { key: 'petPrefs.disliked', value: [], at: 1 },
+      { key: 'petCelebratedLevel', value: 3, at: 1 },
+      { key: 'hot', value: { items: [] }, at: 1 },
+      { key: 'petSeen', value: [], at: 1 },
+      { key: 'petRhythm', value: {}, at: 1 }
+    ])
+
+    const keys = (await collectBackup({})).db.kv.map((r) => r.key).sort()
+
+    expect(keys).toEqual(['knowledgePersona', 'petCelebratedLevel', 'petEnergy', 'petPrefs.disliked'])
+  })
+
+  it('绝不导出迁移标记，否则目标机器会跳过自己的旧数据迁移', async () => {
+    fake.kv.seed([
+      { key: 'readingItemsMigrated', value: true, at: 1 },
+      { key: 'legacyCardsMigrated', value: true, at: 1 },
+      { key: 'petEnergy', value: { earned: 1 }, at: 1 }
+    ])
+
+    const keys = (await collectBackup({})).db.kv.map((r) => r.key)
+
+    expect(keys).toEqual(['petEnergy'])
+  })
+})
+
+describe('parseBackup', () => {
+  it('没有 format 字段的旧备份按 v1 处理，只恢复偏好', () => {
+    const p = parseBackup({ schemaVersion: 3, cards: [], links: [], userName: '旧' })
+
+    expect(p.legacy).toBe(true)
+    expect(p.version).toBe(1)
+    expect(p.payload.cards).toEqual([])
+    expect(p.prefs).toMatchObject({ userName: '旧' })
+  })
+
+  it('v2 备份解析出完整 payload', () => {
+    const p = parseBackup({
+      format: BACKUP_FORMAT,
+      version: 2,
+      exportedAt: 123,
+      prefs: { userName: 'x' },
+      db: { cards: [card('c1')], readingItems: [reading('r1')], visits: [{ day: '2026-12-01', at: 1 }], kv: [] }
+    })
+
+    expect(p.legacy).toBe(false)
+    expect(p.payload.cards).toHaveLength(1)
+    expect(p.payload.readingItems).toHaveLength(1)
+    expect(p.payload.visits).toHaveLength(1)
+  })
+
+  it('丢弃缺主键的坏行，避免整批写入失败', () => {
+    const p = parseBackup({
+      format: BACKUP_FORMAT,
+      version: 2,
+      db: { cards: [card('c1'), { title: '没有 id' }, null], readingItems: [], visits: [], kv: [] }
+    })
+
+    expect(p.payload.cards).toHaveLength(1)
+  })
+
+  it('即使备份文件里混进迁移标记也会被过滤', () => {
+    const p = parseBackup({
+      format: BACKUP_FORMAT,
+      version: 2,
+      db: {
+        cards: [],
+        readingItems: [],
+        visits: [],
+        kv: [
+          { key: 'legacyCardsMigrated', value: true, at: 1 },
+          { key: 'petEnergy', value: { earned: 2 }, at: 1 }
+        ]
+      }
+    })
+
+    expect(p.payload.kv.map((r) => r.key)).toEqual(['petEnergy'])
+  })
+
+  it('拒绝无法识别的 JSON 与更高版本', () => {
+    expect(() => parseBackup({ hello: 'world' })).toThrow()
+    expect(() => parseBackup(null)).toThrow()
+    expect(() => parseBackup({ format: BACKUP_FORMAT, version: 99, db: {} })).toThrow(/无法读取/)
+  })
+})
+
+describe('applyBackup', () => {
+  it('合并模式保留目标库里备份没有的记录', async () => {
+    fake.cards.seed([card('local')])
+
+    const stats = await applyBackup(
+      { cards: [card('fromBackup')], readingItems: [], visits: [], kv: [] },
+      'merge'
+    )
+
+    const ids = (await fake.cards.toArray()).map((c) => c.id).sort()
+    expect(ids).toEqual(['fromBackup', 'local'])
+    expect(stats.cards).toBe(1)
+  })
+
+  it('合并模式按 id 覆盖同一条记录', async () => {
+    fake.cards.seed([{ ...card('c1'), note: '旧笔记' }])
+
+    await applyBackup({ cards: [{ ...card('c1'), note: '新笔记' }], readingItems: [], visits: [], kv: [] }, 'merge')
+
+    const rows = await fake.cards.toArray()
+    expect(rows).toHaveLength(1)
+    expect(rows[0].note).toBe('新笔记')
+  })
+
+  it('替换模式清空后只剩备份内容', async () => {
+    fake.cards.seed([card('local1'), card('local2')])
+    fake.readingItems.seed([reading('r-local')])
+
+    await applyBackup({ cards: [card('only')], readingItems: [], visits: [], kv: [] }, 'replace')
+
+    expect((await fake.cards.toArray()).map((c) => c.id)).toEqual(['only'])
+    expect(await fake.readingItems.toArray()).toEqual([])
+  })
+
+  it('替换模式不清除迁移标记，只清白名单内的 kv', async () => {
+    fake.kv.seed([
+      { key: 'legacyCardsMigrated', value: true, at: 1 },
+      { key: 'petEnergy', value: { earned: 9 }, at: 1 },
+      { key: 'hot', value: { items: [1] }, at: 1 }
+    ])
+
+    await applyBackup({ cards: [], readingItems: [], visits: [], kv: [] }, 'replace')
+
+    const keys = (await fake.kv.toArray()).map((r) => r.key).sort()
+    expect(keys).toContain('legacyCardsMigrated')
+    expect(keys).toContain('hot')
+    expect(keys).not.toContain('petEnergy')
+  })
+})
+
+describe('clearLocalData', () => {
+  it('清空三张表与白名单 kv，但保留迁移标记', async () => {
+    fake.cards.seed([card('c1')])
+    fake.readingItems.seed([reading('r1')])
+    fake.visits.seed([{ day: '2026-12-01', at: 1 }])
+    fake.kv.seed([
+      { key: 'petEnergy', value: { earned: 5 }, at: 1 },
+      { key: 'readingItemsMigrated', value: true, at: 1 }
+    ])
+
+    await clearLocalData()
+
+    expect(await fake.cards.toArray()).toEqual([])
+    expect(await fake.readingItems.toArray()).toEqual([])
+    expect(await fake.visits.toArray()).toEqual([])
+    expect((await fake.kv.toArray()).map((r) => r.key)).toEqual(['readingItemsMigrated'])
+  })
+})
+
+describe('backupFileName', () => {
+  it('带零填充的日期', () => {
+    expect(backupFileName(new Date(2026, 0, 5))).toBe('kanshan-backup-20260105.json')
+    expect(backupFileName(new Date(2026, 11, 1))).toBe('kanshan-backup-20261201.json')
+  })
+})
