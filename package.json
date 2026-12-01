@@ -20,6 +20,7 @@
     "pack:mac": "npm run build && electron-builder --mac",
     "pack:win": "npm run build && electron-builder --win",
     "checksums": "node scripts/checksums.mjs",
+    "setup:cli": "node scripts/fetch-zhihu-cli.mjs",
     "dev:ui": "vite --config vite.config.ui.ts",
     "build:ui": "vite build --config vite.config.ui.ts"
   },

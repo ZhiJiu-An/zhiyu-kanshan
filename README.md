@@ -79,6 +79,7 @@ npm run dev:ui     # 仅启动浏览器预览（Vite）
 | `npm run dev:ui` / `build:ui` | 仅渲染层的浏览器预览 / 构建 |
 | `npm run pack:mac` / `pack:win` | 打包 macOS / Windows 安装包（前置资源见下） |
 | `npm run checksums` | 为 `release/` 下的安装包生成 `SHA256SUMS.txt` |
+| `npm run setup:cli` | 按当前平台下载并校验知乎 CLI 到 `tools/zhihu-cli/current/` |
 
 CI 配置在 `.github/workflows/ci.yml`，push 与 PR 时自动跑 `npm ci → typecheck → lint → test → build`。端到端测试需要图形环境，未纳入 CI，本地改动桌宠或主窗口时手动跑 `npm run test:e2e`。
 
@@ -91,7 +92,7 @@ CI 配置在 `.github/workflows/ci.yml`，push 与 PR 时自动跑 `npm ci → t
 以下资源不纳入 Git，打包或使用真实接口前需要自行准备：
 
 1. **应用图标**：`resources/icon.icns`、`resources/icon.ico` 已随仓库提供，源文件为 `resources/icon.png`。
-2. **知乎 CLI**：放到 `tools/zhihu-cli/current/zhihu-cli`（Windows 为 `zhihu-cli.exe`），版本需与代码对齐（0.6.3）。打包时按目标平台只复制对应的二进制到安装包的 `resources/zhihu-cli/current/`，不会把另一平台的二进制带进去。当前仓库内置的 macOS 二进制为 arm64，打包 Intel 版需自备 darwin-amd64。
+2. **知乎 CLI**：执行 `npm run setup:cli` 按当前平台自动下载并校验到 `tools/zhihu-cli/current/zhihu-cli`（Windows 为 `zhihu-cli.exe`）；也可手动放置，版本需与代码对齐（0.6.3）。脚本读取本地 `tools/zhihu-cli/update-cache/manifest.json` 里的版本清单，需要本机已有该缓存。打包时按目标平台只复制对应的二进制到安装包的 `resources/zhihu-cli/current/`，不会把另一平台的二进制带进去。当前仓库内置的 macOS 二进制为 arm64，打包 Intel 版需自备 darwin-amd64。
 3. **演示快照**：`data/fixtures/` 下需要 `hot.json`、`search.json`、`global.json`、`favorites.json`、`answer.txt`。开发时从该目录读取，打包后从 `resources/fixtures/` 读取；缺失时演示模式没有内容可展示。
 
 准备好后执行：
