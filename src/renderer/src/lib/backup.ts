@@ -8,9 +8,10 @@
  * kv 表混放了用户资产、设备状态与接口缓存，所以用**显式白名单**而不是黑名单：
  * 将来新增的 kv 键默认不进备份，比默认进更安全。
  */
-import { db } from '@/db'
+
 import type { KnowledgeCard, ReadingItem } from '@shared/types'
 import type { VisitRow } from '@/db'
+import { db } from '@/db'
 
 export const BACKUP_FORMAT = 'kanshan-backup'
 export const BACKUP_VERSION = 2

@@ -3,10 +3,10 @@
  * 所有阻塞调用都在这里包成 Promise；流式用 AsyncGenerator 暴露。
  */
 import { spawn } from 'node:child_process'
-import { app } from 'electron'
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import type { GlobalSearchItem, SearchItem } from '@shared/types'
+import { app } from 'electron'
 import { zhihuSecret } from './secrets'
 
 const TIMEOUT_MS = 30_000
@@ -93,8 +93,12 @@ export function normalizeGlobalItems(items: RawGlobalItem[]): GlobalSearchItem[]
     .filter((it) => !!it.Title && !!it.Url && /^https?:\/\//i.test(it.Url))
     .map((it) => {
       const url = String(it.Url)
-      const summary = String(it.ContentText ?? '').replace(/\s+/g, ' ').trim().slice(0, 200)
-      const authority = it.AuthorityLevel === undefined || it.AuthorityLevel === '' ? NaN : Number(it.AuthorityLevel)
+      const summary = String(it.ContentText ?? '')
+        .replace(/\s+/g, ' ')
+        .trim()
+        .slice(0, 200)
+      const authority =
+        it.AuthorityLevel === undefined || it.AuthorityLevel === '' ? NaN : Number(it.AuthorityLevel)
       const publishTime = it.EditTime ? new Date(it.EditTime * 1000).toISOString() : undefined
       return {
         Title: String(it.Title),
@@ -111,7 +115,12 @@ export function normalizeGlobalItems(items: RawGlobalItem[]): GlobalSearchItem[]
 export async function searchZhihu(query: string, count: number): Promise<SearchItem[]> {
   const n = Math.min(Math.max(count, 1), 10)
   const res = await runJson<{ Data: { Items: SearchItem[] } }>([
-    'search', 'zhihu', '--query', query, '--count', String(n)
+    'search',
+    'zhihu',
+    '--query',
+    query,
+    '--count',
+    String(n)
   ])
   return res.Data?.Items ?? []
 }
@@ -120,7 +129,12 @@ export async function searchZhihu(query: string, count: number): Promise<SearchI
 export async function searchGlobal(query: string, count: number): Promise<GlobalSearchItem[]> {
   const n = Math.min(Math.max(count, 1), 20)
   const res = await runJson<{ Data: { Items: RawGlobalItem[] } }>([
-    'search', 'global', '--query', query, '--count', String(n)
+    'search',
+    'global',
+    '--query',
+    query,
+    '--count',
+    String(n)
   ])
   return normalizeGlobalItems(res.Data?.Items ?? [])
 }
@@ -128,10 +142,14 @@ export async function searchGlobal(query: string, count: number): Promise<Global
 /** 直答流式：逐块 yield 纯文本。CLI 侧用 --stream --output text。 */
 export async function* answerStream(query: string, model: string): AsyncGenerator<string> {
   const accessSecret = zhihuSecret()
-  const child = spawn(cliPath(), ['answer', '--query', query, '--model', model, '--stream', '--output', 'text'], {
-    env: { ...process.env, ZHIHU_ACCESS_SECRET: accessSecret },
-    stdio: ['ignore', 'pipe', 'pipe']
-  })
+  const child = spawn(
+    cliPath(),
+    ['answer', '--query', query, '--model', model, '--stream', '--output', 'text'],
+    {
+      env: { ...process.env, ZHIHU_ACCESS_SECRET: accessSecret },
+      stdio: ['ignore', 'pipe', 'pipe']
+    }
+  )
 
   let stderr = ''
   child.stderr.on('data', (d) => (stderr += d.toString('utf-8')))

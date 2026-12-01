@@ -6,17 +6,41 @@ directories:
 files:
   - out/**/*
   - package.json
-extraResources:
-  - from: tools/zhihu-cli
-    to: zhihu-cli
-    filter: ["**/*"]
-  - from: data/fixtures
-    to: fixtures
-    filter: ["**/*"]
+
+# 每个平台只带自己的 zhihu-cli，避免安装包里塞进另一个平台的二进制。
+# 单平台二进制缺失时，对应平台的打包会直接报错，比产出一个跑不起来的包更早暴露问题。
 mac:
   category: public.app-category.productivity
   target: [dmg]
   icon: resources/icon.icns
+  extraResources:
+    - from: data/fixtures
+      to: fixtures
+      filter: ["**/*"]
+    # 当前内置为 darwin-arm64；打包 x64 版需替换为 darwin-amd64 二进制
+    - from: tools/zhihu-cli/current
+      to: zhihu-cli/current
+      filter: ["zhihu-cli"]
+
 win:
   target: [nsis]
   icon: resources/icon.ico
+  extraResources:
+    - from: data/fixtures
+      to: fixtures
+      filter: ["**/*"]
+    - from: tools/zhihu-cli/current
+      to: zhihu-cli/current
+      filter: ["zhihu-cli.exe"]
+
+linux:
+  target: [AppImage]
+  category: Utility
+  icon: resources/icon.png
+  extraResources:
+    - from: data/fixtures
+      to: fixtures
+      filter: ["**/*"]
+    - from: tools/zhihu-cli/current
+      to: zhihu-cli/current
+      filter: ["zhihu-cli"]

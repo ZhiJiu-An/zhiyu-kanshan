@@ -3,8 +3,9 @@
  * [BACKEND] 走 zhihu-cli 的 me favorites recent；失败或演示模式回落本地快照。
  * 新界面原本没有这个入口，这里按目标界面的 `.knowledge-grid` 样式补上。
  */
-import { useEffect, useState } from 'react'
+
 import { Bookmark, ExternalLink, RefreshCw } from 'lucide-react'
+import { useEffect, useState } from 'react'
 
 export default function FavoritesPanel({ notify }: { notify: (t: string) => void }) {
   const [items, setItems] = useState<any[]>([])

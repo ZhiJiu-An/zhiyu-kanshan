@@ -37,16 +37,16 @@ const fake = vi.hoisted(() => {
 
 vi.mock('@/db', () => ({ db: fake }))
 
+import type { KnowledgeBaseId } from '@shared/types'
 import {
+  applyBackup,
   BACKUP_FORMAT,
   BACKUP_VERSION,
-  applyBackup,
   backupFileName,
   clearLocalData,
   collectBackup,
   parseBackup
 } from './backup'
-import type { KnowledgeBaseId } from '@shared/types'
 
 const card = (id: string, baseId: KnowledgeBaseId = 'tech') => ({
   id,
@@ -146,7 +146,12 @@ describe('parseBackup', () => {
       version: 2,
       exportedAt: 123,
       prefs: { userName: 'x' },
-      db: { cards: [card('c1')], readingItems: [reading('r1')], visits: [{ day: '2026-12-01', at: 1 }], kv: [] }
+      db: {
+        cards: [card('c1')],
+        readingItems: [reading('r1')],
+        visits: [{ day: '2026-12-01', at: 1 }],
+        kv: []
+      }
     })
 
     expect(p.legacy).toBe(false)
@@ -207,7 +212,10 @@ describe('applyBackup', () => {
   it('合并模式按 id 覆盖同一条记录', async () => {
     fake.cards.seed([{ ...card('c1'), note: '旧笔记' }])
 
-    await applyBackup({ cards: [{ ...card('c1'), note: '新笔记' }], readingItems: [], visits: [], kv: [] }, 'merge')
+    await applyBackup(
+      { cards: [{ ...card('c1'), note: '新笔记' }], readingItems: [], visits: [], kv: [] },
+      'merge'
+    )
 
     const rows = await fake.cards.toArray()
     expect(rows).toHaveLength(1)

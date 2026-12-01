@@ -3,8 +3,9 @@
  * 高频 3 次 / 24h（间隔 ≥3h），低频 1 次 / 24h（间隔 ≥8h），关闭则不调度。
  * 纯计算部分不碰存储，方便单测；读写 kv 的部分放在文件末尾。
  */
-import { db } from '@/db'
+
 import type { PetQuietHours, PetReminders } from '@shared/petConfig'
+import { db } from '@/db'
 
 const KEY = 'petRhythm'
 

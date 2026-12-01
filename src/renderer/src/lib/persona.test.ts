@@ -11,12 +11,12 @@ vi.mock('@/db', () => ({
 import {
   AXES,
   BASE_VOTES,
-  MIN_SAMPLE,
   baseOfType,
   computePersona,
   dayKey,
-  statusChips,
-  type Persona
+  MIN_SAMPLE,
+  type Persona,
+  statusChips
 } from './persona'
 import { personaLine, poolNameOf } from './personaCopy'
 
@@ -212,18 +212,10 @@ describe('状态标签', () => {
   })
 
   it('一轴未定与两轴以上未定', () => {
-    expect(statusChips(p([...cards('business', 4), ...cards('tech', 4)]))).toEqual([
-      '1 轴未定',
-      '近期一致'
-    ])
+    expect(statusChips(p([...cards('business', 4), ...cards('tech', 4)]))).toEqual(['1 轴未定', '近期一致'])
     expect(
       statusChips(
-        p([
-          ...cards('business', 2),
-          ...cards('tech', 2),
-          ...cards('emotion', 2),
-          ...cards('humanities', 2)
-        ])
+        p([...cards('business', 2), ...cards('tech', 2), ...cards('emotion', 2), ...cards('humanities', 2)])
       )
     ).toEqual(['两轴以上未定'])
   })
@@ -231,9 +223,7 @@ describe('状态标签', () => {
   it('切换中与近期样本不足', () => {
     const prev = p(cards('tech', 8))
     const flip: Cards = [...cards('business', 7), ...cards('tech', 1)]
-    expect(statusChips(computePersona({ cards: flip, prev, now: NOW }))).toContain(
-      '倾向变化中，暂不切换'
-    )
+    expect(statusChips(computePersona({ cards: flip, prev, now: NOW }))).toContain('倾向变化中，暂不切换')
 
     const old = NOW - 40 * DAY
     expect(statusChips(p([...cards('tech', 35, old), ...cards('business', 5)]))).toEqual([

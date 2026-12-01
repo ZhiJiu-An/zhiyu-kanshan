@@ -1,5 +1,5 @@
-import { useState } from 'react'
 import { ArrowRight, ExternalLink, RefreshCw, Sparkles } from 'lucide-react'
+import { useState } from 'react'
 import type { ReferenceItem } from './askPrompt'
 import type { AskPhase } from './useAsk'
 
@@ -167,7 +167,9 @@ export default function AnswerPanel({
 
       <div className="source-box">
         <strong>来源与边界</strong>
-        <p>回答由知乎直答生成；知乎摘要作为背景，全网结果仅作延伸阅读，不参与生成。完整观点请打开原文核验。</p>
+        <p>
+          回答由知乎直答生成；知乎摘要作为背景，全网结果仅作延伸阅读，不参与生成。完整观点请打开原文核验。
+        </p>
         {background[0]?.url && (
           <a
             href={background[0].url}

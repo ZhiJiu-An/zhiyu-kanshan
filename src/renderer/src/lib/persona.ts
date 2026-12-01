@@ -5,8 +5,9 @@
  * 口径说明：`axes` 里存的是每对字母中**第一个字母**的占比（E / S / T / J），
  * 这样同一份数据不随类型翻转而改变含义，界面上再换算出领先字母的百分比。
  */
-import { db } from '@/db'
+
 import type { KnowledgeBaseId, KnowledgeCard } from '@shared/types'
+import { db } from '@/db'
 
 export type Axis = 'EI' | 'SN' | 'TF' | 'JP'
 export type Letter = 'E' | 'I' | 'S' | 'N' | 'T' | 'F' | 'J' | 'P'
@@ -128,10 +129,7 @@ function shareOf(pct: Record<Axis, number>, axis: Axis, letter: Letter): number 
   return letter === a.first ? pct[axis] : 100 - pct[axis]
 }
 
-function lettersOf(
-  res: AxesResult,
-  tieFallback?: Partial<Record<Axis, Letter>>
-): Record<Axis, Letter> {
+function lettersOf(res: AxesResult, tieFallback?: Partial<Record<Axis, Letter>>): Record<Axis, Letter> {
   const out = {} as Record<Axis, Letter>
   for (const a of AXES) {
     if (res.ties.includes(a.key)) {
@@ -184,7 +182,7 @@ function applyDebounce(
   now: number
 ): { letters: Record<Axis, Letter>; pending: Persona['pending'] } {
   const prevType = prev?.main?.type ?? null
-  if (!prevType || prevType.length !== 4) return { letters, pending: {} }
+  if (prevType?.length !== 4) return { letters, pending: {} }
 
   const today = dayKey(now)
   const finalLetters = { ...letters }
@@ -302,7 +300,7 @@ export function schedulePersonaRefresh(ms = 400): Promise<Persona> {
     void refreshPersona().then((p) => {
       const list = resolvers
       resolvers = []
-      list.forEach((r) => r(p))
+      for (const r of list) r(p)
     })
   }, ms)
   return task

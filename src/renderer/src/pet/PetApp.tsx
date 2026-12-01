@@ -1,15 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
-import { PetAvatar } from './PetAvatar'
-import { db } from '@/db'
-import { buildCard } from '@/lib/card'
-import { isSaved, markDisliked, pickNext, readHot } from '@/lib/petFeed'
-import { energyLeft, earnEnergy, feedOnce, loadEnergy, SATIETY_MAX, type Energy } from '@/lib/petEnergy'
-import { baseOfType, loadPersona, schedulePersonaRefresh } from '@/lib/persona'
-import { personaLine } from '@/lib/personaCopy'
-import { levelFromEarned } from '@/lib/petSnapshot'
-import { canSurface, inQuietHours, loadRhythm, recordSurface, waitForNext } from '@/lib/petRhythm'
-import { loadCelebratedLevel, saveCelebratedLevel, shouldCelebrate } from '@/lib/petCelebrate'
-import { usePausableTimeout } from '@/lib/usePausableTimeout'
+import type { PetState } from '@shared/contracts'
 import {
   DEFAULT_QUIET_HOURS,
   isMutedNow,
@@ -20,16 +9,27 @@ import {
 } from '@shared/petConfig'
 import { AVATAR_W, BOTTOM_PAD, SIDE_PAD } from '@shared/petLayout'
 import {
-  KNOWLEDGE_BASES,
   type GlobalSearchItem,
   type HotItem,
+  KNOWLEDGE_BASES,
   type KnowledgeBaseId,
   type SearchItem,
   type SearchScope
 } from '@shared/types'
-import type { PetState } from '@shared/contracts'
-import { PET_STYLE } from './petStyle'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { db } from '@/db'
+import { buildCard } from '@/lib/card'
+import { baseOfType, loadPersona, schedulePersonaRefresh } from '@/lib/persona'
+import { personaLine } from '@/lib/personaCopy'
+import { loadCelebratedLevel, saveCelebratedLevel, shouldCelebrate } from '@/lib/petCelebrate'
+import { type Energy, earnEnergy, energyLeft, feedOnce, loadEnergy, SATIETY_MAX } from '@/lib/petEnergy'
+import { isSaved, markDisliked, pickNext, readHot } from '@/lib/petFeed'
+import { canSurface, inQuietHours, loadRhythm, recordSurface, waitForNext } from '@/lib/petRhythm'
+import { levelFromEarned } from '@/lib/petSnapshot'
+import { usePausableTimeout } from '@/lib/usePausableTimeout'
+import { PetAvatar } from './PetAvatar'
 import { Btn, Head, MenuRow, Title } from './PetBubbleParts'
+import { PET_STYLE } from './petStyle'
 
 /**
  * 桌宠的气泡有几个形态：
@@ -115,7 +115,6 @@ const fromGlobal = (it: GlobalSearchItem): Pick => ({
   publishedAt: it.PublishTime,
   authority: it.Authority
 })
-
 
 export function PetApp() {
   const [pose, setPose] = useState<PetState>('idle')
@@ -985,7 +984,8 @@ export function PetApp() {
           cursor: dragging ? 'grabbing' : 'grab',
           userSelect: 'none',
           WebkitUserSelect: 'none',
-          fontFamily: '"Noto Sans SC", -apple-system, BlinkMacSystemFont, "PingFang SC", "Segoe UI", sans-serif',
+          fontFamily:
+            '"Noto Sans SC", -apple-system, BlinkMacSystemFont, "PingFang SC", "Segoe UI", sans-serif',
           fontSize: 12
         } as React.CSSProperties
       }
@@ -1032,9 +1032,7 @@ export function PetApp() {
           <>
             <Head text="今日发现" />
             <Title>{item.title}</Title>
-            {reason && (
-              <div style={{ fontSize: 11, color: '#7a86a0', marginTop: 2 }}>{reason}</div>
-            )}
+            {reason && <div style={{ fontSize: 11, color: '#7a86a0', marginTop: 2 }}>{reason}</div>}
             <div style={{ display: 'flex', gap: 6, marginTop: 8 }}>
               <Btn primary onClick={() => openCard(item, 'teaser')}>
                 听听
@@ -1061,7 +1059,16 @@ export function PetApp() {
         {stage === 'list' && (
           <>
             <Head text={listKind === 'search' ? '搜到的' : '发现'} extra={`${items.length} 条`} />
-            <div style={{ maxHeight: 214, overflowY: 'auto', margin: '2px 0 0', display: 'flex', flexDirection: 'column', gap: 1 }}>
+            <div
+              style={{
+                maxHeight: 214,
+                overflowY: 'auto',
+                margin: '2px 0 0',
+                display: 'flex',
+                flexDirection: 'column',
+                gap: 1
+              }}
+            >
               {items.map((p) => (
                 <button
                   key={p.url}
@@ -1111,9 +1118,7 @@ export function PetApp() {
               ))}
             </div>
             <div style={{ display: 'flex', gap: 6, marginTop: 8 }}>
-              <Btn onClick={() => (listKind === 'search' ? openSearch() : void openDiscover())}>
-                换一批
-              </Btn>
+              <Btn onClick={() => (listKind === 'search' ? openSearch() : void openDiscover())}>换一批</Btn>
               <Btn ghost onClick={reset}>
                 收起
               </Btn>
@@ -1203,9 +1208,7 @@ export function PetApp() {
               <Btn primary onClick={() => void collect(item, false)}>
                 学会了
               </Btn>
-              {fromRef.current === 'search' && (
-                <Btn onClick={() => void collect(item, true)}>收藏</Btn>
-              )}
+              {fromRef.current === 'search' && <Btn onClick={() => void collect(item, true)}>收藏</Btn>}
               <Btn onClick={nextOne}>换一条</Btn>
               <Btn ghost onClick={backToList}>
                 返回
@@ -1218,8 +1221,7 @@ export function PetApp() {
         {stage === 'saved' && (
           <div style={{ color: '#3d4a68' }}>
             {starred ? '收好了，已收藏 · ' : '收下了，我记住了 · '}
-            归到「{savedTo}」
-            {petCfg.energy ? '' : '（能量已关）'}
+            归到「{savedTo}」{petCfg.energy ? '' : '（能量已关）'}
           </div>
         )}
 
@@ -1337,13 +1339,7 @@ export function PetApp() {
       )}
 
       <div className="pet-avatar-slot">
-        <PetAvatar
-          skin={petCfg.skin}
-          state={pose}
-          size={AVATAR_W}
-          label="看山"
-          onClick={onPetClick}
-        />
+        <PetAvatar skin={petCfg.skin} state={pose} size={AVATAR_W} label="看山" onClick={onPetClick} />
         {petCfg.reduced && celebrating && <span className="pet-lv">Lv.{level}</span>}
       </div>
     </div>

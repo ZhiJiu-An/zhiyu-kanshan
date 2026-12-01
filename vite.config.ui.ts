@@ -1,9 +1,9 @@
 import { spawn } from 'node:child_process'
-import { join, resolve } from 'node:path'
 import type { ServerResponse } from 'node:http'
-import { defineConfig, type Plugin } from 'vite'
-import react from '@vitejs/plugin-react'
+import { join, resolve } from 'node:path'
 import tailwindcss from '@tailwindcss/vite'
+import react from '@vitejs/plugin-react'
+import { defineConfig, type Plugin } from 'vite'
 import { loadEnvFile } from './src/main/env'
 import { createTtlCache } from './src/shared/ttlCache'
 
@@ -56,11 +56,15 @@ function normalizeGlobal(items: RawGlobal[]) {
     .filter((it) => !!it.Title && !!it.Url && /^https?:\/\//i.test(it.Url))
     .map((it) => {
       const url = String(it.Url)
-      const authority = it.AuthorityLevel === undefined || it.AuthorityLevel === '' ? NaN : Number(it.AuthorityLevel)
+      const authority =
+        it.AuthorityLevel === undefined || it.AuthorityLevel === '' ? NaN : Number(it.AuthorityLevel)
       return {
         Title: String(it.Title),
         Url: url,
-        Summary: String(it.ContentText ?? '').replace(/\s+/g, ' ').trim().slice(0, 200),
+        Summary: String(it.ContentText ?? '')
+          .replace(/\s+/g, ' ')
+          .trim()
+          .slice(0, 200),
         SiteName: hostOf(url),
         ...(Number.isFinite(authority) ? { Authority: authority } : {}),
         ...(it.EditTime ? { PublishTime: new Date(it.EditTime * 1000).toISOString() } : {})
@@ -70,7 +74,8 @@ function normalizeGlobal(items: RawGlobal[]) {
 
 function runCli(args: string[]): Promise<unknown> {
   const secret = accessSecret()
-  if (!secret) return Promise.reject(new Error('没找到知乎 Access Secret，请在项目根 .env 设置 ZHIHU_ACCESS_SECRET'))
+  if (!secret)
+    return Promise.reject(new Error('没找到知乎 Access Secret，请在项目根 .env 设置 ZHIHU_ACCESS_SECRET'))
 
   return new Promise((resolvePromise, rejectPromise) => {
     const child = spawn(CLI, args, {
@@ -120,11 +125,10 @@ function streamAnswer(query: string, model: string, res: ServerResponse) {
     return
   }
 
-  const child = spawn(
-    CLI,
-    ['answer', '--query', query, '--model', model, '--stream', '--output', 'text'],
-    { env: { ...process.env, ZHIHU_ACCESS_SECRET: secret }, stdio: ['ignore', 'pipe', 'pipe'] }
-  )
+  const child = spawn(CLI, ['answer', '--query', query, '--model', model, '--stream', '--output', 'text'], {
+    env: { ...process.env, ZHIHU_ACCESS_SECRET: secret },
+    stdio: ['ignore', 'pipe', 'pipe']
+  })
 
   let started = false
   let err = ''
@@ -217,9 +221,9 @@ function devApi(): Plugin {
             // 收藏变动不频繁，沿用 5 分钟缓存省额度；与主进程同样按 limit 截取
             const limit = Math.min(Math.max(Number(q.get('limit')) || 20, 1), 50)
             const items = await searchCache.get(`favorites:${limit}`, async () => {
-              const data = (await runCli([
-                'me', 'favorites', 'recent', '--limit', String(limit)
-              ])) as { Data?: { Items?: unknown[] } }
+              const data = (await runCli(['me', 'favorites', 'recent', '--limit', String(limit)])) as {
+                Data?: { Items?: unknown[] }
+              }
               return data.Data?.Items ?? []
             })
             return { items: items.value, demo: false, reason: '' }

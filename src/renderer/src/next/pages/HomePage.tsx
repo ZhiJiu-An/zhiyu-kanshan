@@ -2,6 +2,9 @@
  * 今日工作台。
  * [BACKEND] 阅读进度、打卡与阅读统计来自本地真实记录；热榜/直答在发现页。
  */
+
+import type { PetState } from '@shared/contracts'
+import type { ReadingItem } from '@shared/types'
 import {
   ArrowRight,
   ArrowUpRight,
@@ -20,14 +23,12 @@ import {
   Sparkles,
   Utensils
 } from 'lucide-react'
-import type { ReadingItem } from '@shared/types'
-import type { PetState } from '@shared/contracts'
-import { PetAvatar } from '@/pet/PetAvatar'
-import type { PetSnapshot } from '@/lib/petSnapshot'
 import type { Persona } from '@/lib/persona'
+import type { PetSnapshot } from '@/lib/petSnapshot'
+import { PetAvatar } from '@/pet/PetAvatar'
 import Heading from '../components/Heading'
-import { DEFAULT_READ_GOAL, petStateLabel, type Page } from '../workspaceStore'
 import type { Card } from '../data'
+import { DEFAULT_READ_GOAL, type Page, petStateLabel } from '../workspaceStore'
 
 interface Props {
   name: string
@@ -109,7 +110,9 @@ export default function HomePage({
                 继续待读 <ArrowRight size={17} />
               </button>
               <div className="hero-progress">
-                <span>{pendingCount ? `收藏文章 · 待读 ${pendingCount} 篇` : '还没有待读，去发现页看看'}</span>
+                <span>
+                  {pendingCount ? `收藏文章 · 待读 ${pendingCount} 篇` : '还没有待读，去发现页看看'}
+                </span>
                 <span>{readPercent}%</span>
               </div>
               <div className="progress">
@@ -260,11 +263,7 @@ export default function HomePage({
               </span>
             </div>
             <div className="pet-quote">
-              “
-              {readingItems.length
-                ? '你读过的每一页，我都想陪你记住。'
-                : '世界那么大，我们一起慢慢看。'}
-              ”
+              “{readingItems.length ? '你读过的每一页，我都想陪你记住。' : '世界那么大，我们一起慢慢看。'}”
             </div>
             <button className="button full subtle" onClick={() => onGo('pet')}>
               去看看我的伙伴 <ChevronRight size={15} />
@@ -308,7 +307,8 @@ export default function HomePage({
                 </>
               ) : (
                 <>
-                  <PawPrint size={16} />和看山打个招呼
+                  <PawPrint size={16} />
+                  和看山打个招呼
                 </>
               )}
             </button>

@@ -2,10 +2,11 @@
  * 预置快照。额度只有 2 次/天，演示主路径必须能脱网跑完。
  * 数据来自真实接口（见 data/fixtures），字段与线上一致。
  */
-import { app } from 'electron'
+
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { FavoriteItem, GlobalSearchItem, HotItem, SearchItem } from '@shared/types'
+import { app } from 'electron'
 import { normalizeGlobalItems, type RawGlobalItem } from './zhihu-cli'
 
 function dir(): string {

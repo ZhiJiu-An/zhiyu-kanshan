@@ -1,6 +1,7 @@
 /** 知识卡详情弹窗：摘要、直答、笔记、移动知识库与删除 */
-import { ExternalLink, Trash2, X } from 'lucide-react'
+
 import { KNOWLEDGE_BASES, type KnowledgeBaseId } from '@shared/types'
+import { ExternalLink, Trash2, X } from 'lucide-react'
 import type { Card } from '../data'
 
 interface Props {
@@ -57,10 +58,7 @@ export default function CardModal({
         />
       </label>
       <p className="fine-print">摘要与直答来自保存时的内容 · 直答和笔记失焦自动保存</p>
-      <label
-        className="fine-print"
-        style={{ display: 'flex', gap: 8, alignItems: 'center', marginTop: 10 }}
-      >
+      <label className="fine-print" style={{ display: 'flex', gap: 8, alignItems: 'center', marginTop: 10 }}>
         知识库
         <select
           defaultValue=""

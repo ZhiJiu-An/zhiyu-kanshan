@@ -54,9 +54,9 @@ export const DEFAULT_PET_CONFIG: PetConfig = {
 
 /** 旧版本的文案值也接受，统一归一成新枚举 */
 const REMINDER_ALIASES: Record<string, PetReminders> = {
-  '每天三次': 'high',
-  '每天一次': 'low',
-  '关闭主动提醒': 'off',
+  每天三次: 'high',
+  每天一次: 'low',
+  关闭主动提醒: 'off',
   high: 'high',
   low: 'low',
   off: 'off'
@@ -93,8 +93,7 @@ export function normalizePetConfig(value: unknown): PetConfig {
         : DEFAULT_PET_CONFIG.skin,
     quiet: v.quiet === true,
     muted: v.muted === true,
-    mutedUntil:
-      typeof v.mutedUntil === 'number' && Number.isFinite(v.mutedUntil) ? v.mutedUntil : null,
+    mutedUntil: typeof v.mutedUntil === 'number' && Number.isFinite(v.mutedUntil) ? v.mutedUntil : null,
     quietHours: normalizeQuietHours(v.quietHours),
     reminders: normalizeReminders(v.reminders),
     reduced: v.reduced === true
@@ -102,9 +101,6 @@ export function normalizePetConfig(value: unknown): PetConfig {
 }
 
 /** 当前是否处于有效静音：长期静音，或临时静音尚未到期 */
-export function isMutedNow(
-  pet: Pick<PetConfig, 'muted' | 'mutedUntil'>,
-  now = Date.now()
-): boolean {
+export function isMutedNow(pet: Pick<PetConfig, 'muted' | 'mutedUntil'>, now = Date.now()): boolean {
   return pet.muted || (pet.mutedUntil !== null && now < pet.mutedUntil)
 }

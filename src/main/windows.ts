@@ -1,18 +1,11 @@
-import { BrowserWindow, screen, type Display, type Rectangle } from 'electron'
 import { join } from 'node:path'
 import { ipc } from '@shared/contracts'
-import {
-  AVATAR_W,
-  BOTTOM_PAD,
-  PET_SIZES,
-  SIDE_PAD,
-  type PetSide,
-  type PetSizeMode
-} from '@shared/petLayout'
-import { loadConfig, saveConfig, type PetPosition } from './config'
+import { AVATAR_W, BOTTOM_PAD, PET_SIZES, type PetSide, type PetSizeMode, SIDE_PAD } from '@shared/petLayout'
+import { BrowserWindow, type Display, type Rectangle, screen } from 'electron'
+import { loadConfig, type PetPosition, saveConfig } from './config'
 import { openExternalSafe } from './links'
 
-const DEV_URL = process.env['ELECTRON_RENDERER_URL']
+const DEV_URL = process.env.ELECTRON_RENDERER_URL
 let mainWindow: BrowserWindow | null = null
 let petWindow: BrowserWindow | null = null
 
@@ -99,10 +92,7 @@ function displayNear(pos: PetPosition): Display {
 /** 形象底部中点 → 指定档位、指定展开方向的窗口位置（未夹取） */
 function rawBounds(pos: PetPosition, mode: PetSizeMode, side: PetSide): Rectangle {
   const { width, height } = PET_SIZES[mode]
-  const x =
-    side === 'right'
-      ? pos.x - width + SIDE_PAD + AVATAR_W / 2
-      : pos.x - SIDE_PAD - AVATAR_W / 2
+  const x = side === 'right' ? pos.x - width + SIDE_PAD + AVATAR_W / 2 : pos.x - SIDE_PAD - AVATAR_W / 2
   const y = pos.y - height + BOTTOM_PAD
   return { x: Math.round(x), y: Math.round(y), width, height }
 }
@@ -145,9 +135,7 @@ function fitBounds(pos: PetPosition, mode: PetSizeMode): { bounds: Rectangle; si
 /** 窗口矩形 → 形象底部中点 */
 function petPosFromBounds(bounds: Rectangle, side: PetSide): PetPosition {
   const x =
-    side === 'right'
-      ? bounds.x + bounds.width - SIDE_PAD - AVATAR_W / 2
-      : bounds.x + SIDE_PAD + AVATAR_W / 2
+    side === 'right' ? bounds.x + bounds.width - SIDE_PAD - AVATAR_W / 2 : bounds.x + SIDE_PAD + AVATAR_W / 2
   const y = bounds.y + bounds.height - BOTTOM_PAD
   return { x: Math.round(x), y: Math.round(y) }
 }
@@ -189,9 +177,7 @@ export function createPetWindow(): BrowserWindow {
   if (petWindow && !petWindow.isDestroyed()) return petWindow
 
   const config = loadConfig()
-  const area = config.petPos
-    ? displayNear(config.petPos).workArea
-    : screen.getPrimaryDisplay().workArea
+  const area = config.petPos ? displayNear(config.petPos).workArea : screen.getPrimaryDisplay().workArea
   const initialPos = config.petPos ?? defaultPosition(area)
   const fitted = fitBounds(initialPos, 'idle')
   petSide = fitted.side

@@ -77,15 +77,15 @@ export interface FavoriteItem {
 
 /** 八个系统知识库 + 收件箱 */
 export const KNOWLEDGE_BASES = [
-  { id: 'tech',        name: '技术 / 编程',  hint: '语言 · 框架 · 算法 · 工程实践' },
-  { id: 'product',     name: '科技 / 产品',  hint: '硬件 · AI 动态 · 产品设计' },
-  { id: 'business',    name: '商业 / 职场',  hint: '商业模式 · 职业发展 · 管理' },
-  { id: 'emotion',     name: '情感 / 关系',  hint: '亲密关系 · 家庭 · 社交心理' },
-  { id: 'humanities',  name: '人文 / 历史',  hint: '历史 · 哲学 · 文学 · 社会观察' },
-  { id: 'life',        name: '生活 / 健康',  hint: '医疗 · 健身 · 饮食 · 消费' },
-  { id: 'learning',    name: '学习 / 方法论', hint: '认知方法 · 学习技巧 · 思维模型' },
-  { id: 'edu',         name: '教育 / 家庭',  hint: '升学 · 教育 · 亲子 · 家庭关系' },
-  { id: 'inbox',       name: '收件箱',       hint: '没把握就放这里，不许硬分' }
+  { id: 'tech', name: '技术 / 编程', hint: '语言 · 框架 · 算法 · 工程实践' },
+  { id: 'product', name: '科技 / 产品', hint: '硬件 · AI 动态 · 产品设计' },
+  { id: 'business', name: '商业 / 职场', hint: '商业模式 · 职业发展 · 管理' },
+  { id: 'emotion', name: '情感 / 关系', hint: '亲密关系 · 家庭 · 社交心理' },
+  { id: 'humanities', name: '人文 / 历史', hint: '历史 · 哲学 · 文学 · 社会观察' },
+  { id: 'life', name: '生活 / 健康', hint: '医疗 · 健身 · 饮食 · 消费' },
+  { id: 'learning', name: '学习 / 方法论', hint: '认知方法 · 学习技巧 · 思维模型' },
+  { id: 'edu', name: '教育 / 家庭', hint: '升学 · 教育 · 亲子 · 家庭关系' },
+  { id: 'inbox', name: '收件箱', hint: '没把握就放这里，不许硬分' }
 ] as const
 
 export type KnowledgeBaseId = (typeof KNOWLEDGE_BASES)[number]['id']
@@ -148,8 +148,15 @@ export interface ReadingItem {
 
 /** 额度项，名字与 CLI quota 输出的 APIID 对齐 */
 export type QuotaApiId =
-  | 'hot_list' | 'zhihu_search' | 'global_search' | 'zhida_openai'
-  | 'question_discovery' | 'knowledge' | 'user_data' | 'creator' | 'tools'
+  | 'hot_list'
+  | 'zhihu_search'
+  | 'global_search'
+  | 'zhida_openai'
+  | 'question_discovery'
+  | 'knowledge'
+  | 'user_data'
+  | 'creator'
+  | 'tools'
 
 export interface QuotaItem {
   APIID: QuotaApiId

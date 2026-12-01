@@ -51,10 +51,7 @@ export function readingStreak(days: readonly string[], now: Date = new Date()): 
 }
 
 /** 当天标记读完的文章数 */
-export function todayReadCount(
-  items: readonly { readAt: number | null }[],
-  now: Date = new Date()
-): number {
+export function todayReadCount(items: readonly { readAt: number | null }[], now: Date = new Date()): number {
   const today = dayKey(now)
   return items.filter((item) => item.readAt !== null && dayKey(item.readAt) === today).length
 }

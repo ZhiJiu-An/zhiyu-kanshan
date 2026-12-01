@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import {
   BACKGROUND_LIMIT,
-  SUMMARY_LIMIT,
   buildAskQuery,
   buildBackground,
   clipSummary,
-  type ReferenceItem
+  type ReferenceItem,
+  SUMMARY_LIMIT
 } from './askPrompt'
 
 function ref(i: number, summary = `第 ${i} 条摘要`): ReferenceItem {

@@ -1,7 +1,7 @@
-import { app } from 'electron'
-import { readFileSync, writeFileSync, existsSync, mkdirSync } from 'node:fs'
-import { join, dirname } from 'node:path'
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { dirname, join } from 'node:path'
 import { DEFAULT_PET_CONFIG, normalizePetConfig, type PetConfig } from '@shared/petConfig'
+import { app } from 'electron'
 
 export type { PetConfig }
 
@@ -124,7 +124,9 @@ function normalizeSecrets(value: unknown): SecretBlobs | undefined {
   if (typeof raw.zhihu === 'string') next.zhihu = raw.zhihu
   if (typeof raw.llm === 'string') next.llm = raw.llm
   if (raw.models && typeof raw.models === 'object') {
-    const models = Object.entries(raw.models).filter((entry): entry is [string, string] => typeof entry[1] === 'string')
+    const models = Object.entries(raw.models).filter(
+      (entry): entry is [string, string] => typeof entry[1] === 'string'
+    )
     if (models.length) next.models = Object.fromEntries(models)
   }
   return Object.keys(next).length ? next : undefined

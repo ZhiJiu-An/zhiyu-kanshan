@@ -45,7 +45,11 @@ export default function PersonalityHighlight({
       type="button"
       className="panel personality-highlight"
       onClick={onOpen}
-      aria-label={main ? `主性格 ${main.type ?? '——'}，副性格 ${recentType ?? '——'}，查看性格详情` : '性格观察中，查看性格详情'}
+      aria-label={
+        main
+          ? `主性格 ${main.type ?? '——'}，副性格 ${recentType ?? '——'}，查看性格详情`
+          : '性格观察中，查看性格详情'
+      }
     >
       <Sparkles size={20} />
       <span>性格 {demo && <em>演示数据</em>}</span>

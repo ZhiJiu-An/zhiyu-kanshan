@@ -96,9 +96,7 @@ export function installMockApi() {
     answer: (query: string) => {
       const requestId = `web-${Date.now()}`
       const done = (async () => {
-        const res = await fetch(
-          `/__api/answer?${new URLSearchParams({ query, model: 'zhida-fast-1p5' })}`
-        )
+        const res = await fetch(`/__api/answer?${new URLSearchParams({ query, model: 'zhida-fast-1p5' })}`)
         if (!res.ok) {
           const text = await res.text()
           let msg = text
@@ -173,7 +171,7 @@ export function installMockApi() {
       Object.assign(store.config, patch)
       return store.config
     },
-    useModel: async (id: string) => {
+    activateModel: async (id: string) => {
       const models =
         (store.config as unknown as { customModels?: { id: string; baseUrl: string; model: string }[] })
           .customModels ?? []

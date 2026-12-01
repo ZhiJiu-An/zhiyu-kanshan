@@ -15,7 +15,7 @@ export const ipc = {
   classify: 'llm:classify',
   llmTest: 'llm:test',
   /** 启用一条已保存的自定义模型 */
-  useModel: 'config:use-model',
+  activateModel: 'config:use-model',
   // 窗口控制
   petShow: 'win:pet:show',
   petHide: 'win:pet:hide',
@@ -69,8 +69,7 @@ export interface PetResizeResult {
 }
 
 /** 桌宠的七个状态，驱动 SVG 动画 */
-export type PetState =
-  | 'idle' | 'thinking' | 'sharing' | 'waiting' | 'eating' | 'growing' | 'sleeping'
+export type PetState = 'idle' | 'thinking' | 'sharing' | 'waiting' | 'eating' | 'growing' | 'sleeping'
 
 /** 右键菜单发过来的动作 */
 export type PetCmd = 'discover' | 'search' | 'feed'

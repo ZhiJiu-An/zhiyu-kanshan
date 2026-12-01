@@ -2,11 +2,12 @@
  * 归类。绝不能占用直答额度（100 次/天，只留给用户问答）。
  * 走用户自己配的模型（DeepSeek / 百炼 / 本地 Ollama 都行）；没配或超时降级为关键词规则。
  */
+
+import type { ClassifyResult } from '@shared/contracts'
+import { extractTags, KEYWORDS } from '@shared/topics'
+import { KNOWLEDGE_BASES } from '@shared/types'
 import { loadConfig } from './config'
 import { resolveLlmKey } from './secrets'
-import { KNOWLEDGE_BASES } from '@shared/types'
-import { KEYWORDS, extractTags } from '@shared/topics'
-import type { ClassifyResult } from '@shared/contracts'
 
 export function ruleClassify(title: string, text: string): ClassifyResult {
   const haystack = `${title} ${text}`.toLowerCase()

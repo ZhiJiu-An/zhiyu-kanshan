@@ -1,16 +1,16 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
-import { ArrowRight, ChevronLeft, ChevronRight, Compass, Flame, Globe, Search } from 'lucide-react'
 import type { QuotaItem } from '@shared/types'
-import { useApp } from '@/stores/app'
+import { ArrowRight, ChevronLeft, ChevronRight, Compass, Flame, Globe, Search } from 'lucide-react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { buildCard } from '@/lib/card'
-import AskPanel, { type AskPrefs } from './discover/AskPanel'
+import { useApp } from '@/stores/app'
 import AnswerPanel from './discover/AnswerPanel'
+import AskPanel, { type AskPrefs } from './discover/AskPanel'
+import type { ReferenceItem } from './discover/askPrompt'
 import CardGrid from './discover/CardGrid'
 import DetailDrawer from './discover/DetailDrawer'
 import GlobalSection from './discover/GlobalSection'
 import { useAsk } from './discover/useAsk'
-import { useDiscoverFeed, type FeedItem } from './discover/useDiscoverFeed'
-import type { ReferenceItem } from './discover/askPrompt'
+import { type FeedItem, useDiscoverFeed } from './discover/useDiscoverFeed'
 
 const PREF_KEY = 'discover.askPrefs'
 /** 每页 12 条 = 3 列 × 4 行；热榜最多 30 条，分 3 页 */
@@ -37,7 +37,8 @@ interface DiscoverPageProps {
 }
 
 export default function DiscoverPage({ notify, initialSearch, focusTarget }: DiscoverPageProps) {
-  const { cards, addCard, settleCard, quota, loadQuota, loadConfig, demoMode, readingItems, addReadingItem } = useApp()
+  const { cards, addCard, settleCard, quota, loadQuota, loadConfig, demoMode, readingItems, addReadingItem } =
+    useApp()
   const feed = useDiscoverFeed(loadQuota)
   const free = useAsk()
   const itemAsk = useAsk()
@@ -279,7 +280,6 @@ export default function DiscoverPage({ notify, initialSearch, focusTarget }: Dis
     <div className="page discover-page">
       <div className="page-heading">
         <div>
-          <span className="overline">DISCOVER · KANSHAN</span>
           <h1>发现</h1>
           <p>先看今天发生了什么，也可以直接问一个你好奇的问题。</p>
         </div>
@@ -289,9 +289,7 @@ export default function DiscoverPage({ notify, initialSearch, focusTarget }: Dis
         </span>
       </div>
 
-      {demoMode && (
-        <p className="fine-print">演示模式已开启：搜索和直答返回本地快照，不消耗真实额度。</p>
-      )}
+      {demoMode && <p className="fine-print">演示模式已开启：搜索和直答返回本地快照，不消耗真实额度。</p>}
 
       <AskPanel
         input={input}
@@ -334,8 +332,7 @@ export default function DiscoverPage({ notify, initialSearch, focusTarget }: Dis
             </>
           ) : (
             <>
-              <Search size={18} />
-              「{feed.searched}」的搜索结果
+              <Search size={18} />「{feed.searched}」的搜索结果
             </>
           )}
         </h2>
@@ -372,10 +369,7 @@ export default function DiscoverPage({ notify, initialSearch, focusTarget }: Dis
 
       {feed.items.length > 0 && (
         <div className="filter-row discover-filters">
-          <button
-            className={feed.topic === 'all' ? 'active' : ''}
-            onClick={() => feed.setTopic('all')}
-          >
+          <button className={feed.topic === 'all' ? 'active' : ''} onClick={() => feed.setTopic('all')}>
             全部<span>{feed.items.length}</span>
           </button>
           {feed.topics.map((t) => (
@@ -389,10 +383,7 @@ export default function DiscoverPage({ notify, initialSearch, focusTarget }: Dis
             </button>
           ))}
           {feed.otherCount > 0 && (
-            <button
-              className={feed.topic === 'other' ? 'active' : ''}
-              onClick={() => feed.setTopic('other')}
-            >
+            <button className={feed.topic === 'other' ? 'active' : ''} onClick={() => feed.setTopic('other')}>
               其他<span>{feed.otherCount}</span>
             </button>
           )}

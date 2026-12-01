@@ -1,5 +1,5 @@
-import { useState } from 'react'
 import { Sparkles } from 'lucide-react'
+import { useState } from 'react'
 import { themeName } from '../bridge'
 import type { FeedItem } from './useDiscoverFeed'
 

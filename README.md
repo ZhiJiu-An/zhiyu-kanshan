@@ -44,6 +44,8 @@ npm run dev:ui     # 仅启动浏览器预览（Vite）
 
 浏览器预览（`dev:ui`）下，热榜 / 搜索 / 额度 / 直答通过 Vite 中间件转调本地 `zhihu-cli`，因此同样需要下文的前置资源与 Access Secret。
 
+浏览器与桌面端的 IndexedDB 按源隔离，数据不会互通。首次打开预览会写入一批示例知识卡、收藏文章、足迹和桌宠能量，顶栏同时显示「预览数据」标记；这些数据只存在浏览器本地，删除后可清除站点数据重新生成。
+
 ## 配置
 
 项目根目录 `.env` 是密钥的**只读覆盖**（已 gitignore，模板见 `.env.example`），应用启动时自动加载、从不改写；设置页手动输入的密钥会用系统钥匙串（macOS Keychain / Windows DPAPI，经 Electron `safeStorage`）加密后存进 `config.json` 的 `secrets` 字段，明文不落盘。
@@ -66,17 +68,22 @@ npm run dev:ui     # 仅启动浏览器预览（Vite）
 | `npm run dev` | 开发模式启动桌面应用 |
 | `npm run build` | 构建主进程与渲染层产物到 `out/` |
 | `npm run typecheck` | 主进程与渲染层 TypeScript 检查 |
+| `npm run lint` / `lint:fix` | Biome 代码检查 / 自动修复 |
+| `npm run format` | Biome 格式化 |
 | `npm test` | Vitest 单元测试 |
+| `npm run check` | typecheck + lint + test，提交前跑这一条 |
 | `npm run verify:persona` | 知识人格端到端校验 |
 | `npm run dev:ui` / `build:ui` | 仅渲染层的浏览器预览 / 构建 |
 | `npm run pack:mac` / `pack:win` | 打包 macOS / Windows 安装包（前置资源见下） |
+
+CI 配置在 `.github/workflows/ci.yml`，push 与 PR 时自动跑 `npm ci → typecheck → lint → test → build`。
 
 ## 打包前置资源
 
 以下资源不纳入 Git，打包或使用真实接口前需要自行准备：
 
 1. **应用图标**：`resources/icon.icns`、`resources/icon.ico` 已随仓库提供，源文件为 `resources/icon.png`。
-2. **知乎 CLI**：放到 `tools/zhihu-cli/current/zhihu-cli`（Windows 为 `zhihu-cli.exe`），版本需与代码对齐（0.6.3）。打包时由 `electron-builder.yml` 复制到安装包的 `resources/zhihu-cli/`。当前仓库内置样例为 macOS arm64，其他平台需自备对应二进制。
+2. **知乎 CLI**：放到 `tools/zhihu-cli/current/zhihu-cli`（Windows 为 `zhihu-cli.exe`），版本需与代码对齐（0.6.3）。打包时按目标平台只复制对应的二进制到安装包的 `resources/zhihu-cli/current/`，不会把另一平台的二进制带进去。当前仓库内置的 macOS 二进制为 arm64，打包 Intel 版需自备 darwin-amd64。
 3. **演示快照**：`data/fixtures/` 下需要 `hot.json`、`search.json`、`global.json`、`favorites.json`、`answer.txt`。开发时从该目录读取，打包后从 `resources/fixtures/` 读取；缺失时演示模式没有内容可展示。
 
 准备好后执行：

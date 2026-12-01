@@ -10,7 +10,11 @@
     "build": "electron-vite build",
     "preview": "electron-vite preview",
     "typecheck": "tsc --noEmit -p tsconfig.node.json && tsc --noEmit -p tsconfig.web.json",
+    "lint": "biome lint .",
+    "lint:fix": "biome check --write .",
+    "format": "biome format --write .",
     "test": "vitest run",
+    "check": "npm run typecheck && npm run lint && npm run test",
     "verify:persona": "node scripts/e2e-persona.mjs",
     "pack:mac": "npm run build && electron-builder --mac",
     "pack:win": "npm run build && electron-builder --win",
@@ -26,6 +30,7 @@
     "zustand": "^5.0.2"
   },
   "devDependencies": {
+    "@biomejs/biome": "^2.6.9",
     "@tailwindcss/vite": "^4.3.5",
     "@types/node": "^22.10.2",
     "@types/react": "^19.0.2",

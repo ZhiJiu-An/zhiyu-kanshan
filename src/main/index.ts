@@ -1,8 +1,15 @@
-import { app, globalShortcut, BrowserWindow, session } from 'electron'
 import { writeFileSync } from 'node:fs'
+import { app, BrowserWindow, globalShortcut, session } from 'electron'
 import { registerIpc } from './ipc'
-import { createMainWindow, createPetWindow, markQuitting, getPetWindow, getMainWindow, focusMain } from './windows'
 import { createTray } from './tray'
+import {
+  createMainWindow,
+  createPetWindow,
+  focusMain,
+  getMainWindow,
+  getPetWindow,
+  markQuitting
+} from './windows'
 
 const gotLock = app.requestSingleInstanceLock()
 if (!gotLock) {
@@ -29,20 +36,23 @@ if (!gotLock) {
      */
     // 单独抓桌宠窗口：KS_SHOT_PET=/abs/out.png KS_SHOT_PET_JS='...'
     if (process.env.KS_SHOT_PET) {
-      setTimeout(async () => {
-        const win = getPetWindow()
-        try {
-          if (win && process.env.KS_SHOT_PET_JS) {
-            const out = await win.webContents.executeJavaScript(process.env.KS_SHOT_PET_JS)
-            console.log('[KS_PET_JS]', typeof out === 'string' ? out.slice(0, 6000) : JSON.stringify(out))
-            await new Promise((r) => setTimeout(r, 1200))
+      setTimeout(
+        async () => {
+          const win = getPetWindow()
+          try {
+            if (win && process.env.KS_SHOT_PET_JS) {
+              const out = await win.webContents.executeJavaScript(process.env.KS_SHOT_PET_JS)
+              console.log('[KS_PET_JS]', typeof out === 'string' ? out.slice(0, 6000) : JSON.stringify(out))
+              await new Promise((r) => setTimeout(r, 1200))
+            }
+            if (win) writeFileSync(process.env.KS_SHOT_PET!, (await win.webContents.capturePage()).toPNG())
+          } catch (err) {
+            console.error('[KS_SHOT_PET]', err)
           }
-          if (win) writeFileSync(process.env.KS_SHOT_PET!, (await win.webContents.capturePage()).toPNG())
-        } catch (err) {
-          console.error('[KS_SHOT_PET]', err)
-        }
-        app.exit(0)
-      }, Number(process.env.KS_SHOT_PET_DELAY ?? 3200))
+          app.exit(0)
+        },
+        Number(process.env.KS_SHOT_PET_DELAY ?? 3200)
+      )
     }
 
     if (process.env.KS_SHOT) {

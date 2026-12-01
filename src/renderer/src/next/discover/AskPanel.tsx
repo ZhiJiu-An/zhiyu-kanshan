@@ -1,5 +1,5 @@
-import { Send, Sparkles } from 'lucide-react'
 import type { QuotaItem } from '@shared/types'
+import { Send, Sparkles } from 'lucide-react'
 
 export interface AskPrefs {
   /** 参考知乎搜索：摘要进入 prompt，作为回答背景 */

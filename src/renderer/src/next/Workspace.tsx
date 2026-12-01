@@ -5,44 +5,43 @@
  * 本地偏好 Store 与导航常量在 `workspaceStore.ts`。
  * 这里只负责把它们接起来，不承载页面细节。
  */
-import React, { useState, useEffect, useRef, useCallback } from 'react'
+
 import { Plus } from 'lucide-react'
+import type React from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import './styles/style.css'
-import { dayKey as dateOf, readDays, readingStreak, todayReadCount, visitDays } from '@/lib/activity'
-import { useApp } from '@/stores/app'
-import { migrateLegacyKnowledge } from '@/lib/migrate'
-import { loadPetSnapshot, LEVEL_SIZE, type PetSnapshot } from '@/lib/petSnapshot'
-import { feedOnce } from '@/lib/petEnergy'
 import type { PetState } from '@shared/contracts'
 import { normalizePetConfig } from '@shared/petConfig'
-
-import DiscoverPage from './DiscoverPage'
-import SettingsPage from './SettingsPage'
-import KnowledgeLibrary from './KnowledgeLibrary'
-import ZhihuToolbox from './ZhihuToolbox'
+import { dayKey as dateOf, readDays, readingStreak, todayReadCount, visitDays } from '@/lib/activity'
+import { migrateLegacyKnowledge } from '@/lib/migrate'
+import { feedOnce } from '@/lib/petEnergy'
+import { LEVEL_SIZE, loadPetSnapshot, type PetSnapshot } from '@/lib/petSnapshot'
+import { useApp } from '@/stores/app'
 import { toUiCard } from './bridge'
-import type { Card } from './data'
-
-import Heading from './components/Heading'
-import Sidebar from './components/Sidebar'
-import Topbar from './components/Topbar'
-import Toast from './components/Toast'
-import FloatingPet from './components/FloatingPet'
 import AddModal from './components/AddModal'
 import CardModal from './components/CardModal'
+import Heading from './components/Heading'
+import Sidebar from './components/Sidebar'
+import Toast from './components/Toast'
+import Topbar from './components/Topbar'
+import DiscoverPage from './DiscoverPage'
+import type { Card } from './data'
+import KnowledgeLibrary from './KnowledgeLibrary'
+import HistoryPage from './pages/HistoryPage'
 import HomePage from './pages/HomePage'
 import PetPage from './pages/PetPage'
-import HistoryPage from './pages/HistoryPage'
+import SettingsPage from './SettingsPage'
 import {
   defaults,
   load,
   migrate,
-  petTabs,
-  STORE_KEY,
   type Page,
   type PetTab,
+  petTabs,
+  STORE_KEY,
   type Store
 } from './workspaceStore'
+import ZhihuToolbox from './ZhihuToolbox'
 
 export default function Workspace() {
   const [librarySection, setLibrarySection] = useState('收藏文章')
@@ -58,7 +57,6 @@ export default function Workspace() {
   const [petTab, setPetTab] = useState<PetTab>('衣橱')
   const [preview, setPreview] = useState<number | null>(null)
   const [petState, setPetState] = useState<PetState>('idle')
-  const [showFloat, setShowFloat] = useState(false)
   const [mobile, setMobile] = useState(false)
   const [petVisible, setPetVisible] = useState(true)
   const [snap, setSnap] = useState<PetSnapshot | null>(null)
@@ -207,9 +205,7 @@ export default function Workspace() {
   }, [])
 
   useEffect(() => {
-    void migrateLegacyKnowledge().then(() =>
-      Promise.all([loadCards(), loadReadingItems(), loadVisits()])
-    )
+    void migrateLegacyKnowledge().then(() => Promise.all([loadCards(), loadReadingItems(), loadVisits()]))
   }, [loadCards, loadReadingItems, loadVisits])
 
   // [BACKEND] 知识卡与归档状态都以 IndexedDB 为准
@@ -341,7 +337,6 @@ export default function Workspace() {
         userName={s.userName}
         petVisible={petVisible}
         toolbox={toolbox}
-        showFloat={showFloat}
         onGo={go}
         onOpenToolbox={() => {
           setToolbox(true)
@@ -361,10 +356,6 @@ export default function Workspace() {
             notify('桌宠窗口不可用')
             await refreshPetVisible()
           }
-        }}
-        onToggleFloat={() => {
-          setShowFloat((v) => !v)
-          notify('页面内浮宠演示，可拖动；非系统常驻窗口')
         }}
       />
 
@@ -515,9 +506,7 @@ export default function Workspace() {
             {modal === 'add' && (
               <AddModal
                 onClose={() => setModal(null)}
-                onSubmit={(input) =>
-                  addReadingItem({ url: input.url, title: input.title, source: 'manual' })
-                }
+                onSubmit={(input) => addReadingItem({ url: input.url, title: input.title, source: 'manual' })}
                 onDone={(added) => {
                   setModal(null)
                   go('library')
@@ -542,18 +531,6 @@ export default function Workspace() {
         </div>
       )}
 
-      {showFloat && (
-        <FloatingPet
-          skin={s.skin}
-          name={s.name}
-          quiet={s.quiet}
-          muted={s.muted}
-          onDiscover={() => go('discover')}
-          onLibrary={() => go('library')}
-          onToggleMute={() => patch({ muted: !s.muted })}
-          onHide={() => setShowFloat(false)}
-        />
-      )}
       {toolbox && (
         <ZhihuToolbox
           onClose={() => setToolbox(false)}

@@ -1,10 +1,10 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { cached } from '@/db'
 import { topicOf } from '@shared/topics'
 import type { HotItem } from '@shared/types'
-import { DISCOVER_THEMES, themeOf, type DiscoverThemeId } from '../bridge'
-import { searchCache } from './searchCache'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { cached } from '@/db'
+import { DISCOVER_THEMES, type DiscoverThemeId, themeOf } from '../bridge'
 import { prettyError } from './errorText'
+import { searchCache } from './searchCache'
 
 /** 发现页统一展示项：知乎热榜 / 知乎搜索 / 全网搜索都收成这一种 */
 export interface FeedItem {
@@ -195,9 +195,7 @@ export function useDiscoverFeed(onQuotaConsumed?: () => void): DiscoverFeed {
       setSearched(query)
       setMode('zhihu')
       try {
-        const res = await searchCache.get<SearchResponse>('zhihu', query, () =>
-          window.api.search(query, 10)
-        )
+        const res = await searchCache.get<SearchResponse>('zhihu', query, () => window.api.search(query, 10))
         setItems((res.items ?? []).map(mapSearch))
         setGlobalItems([])
         applyMeta(res)
@@ -229,10 +227,7 @@ export function useDiscoverFeed(onQuotaConsumed?: () => void): DiscoverFeed {
     }
   }, [mode, searched])
 
-  const topics = useMemo(
-    () => DISCOVER_THEMES.filter((t) => items.some((i) => i.theme === t.id)),
-    [items]
-  )
+  const topics = useMemo(() => DISCOVER_THEMES.filter((t) => items.some((i) => i.theme === t.id)), [items])
 
   const counts = useMemo(() => {
     const map: Record<string, number> = {}

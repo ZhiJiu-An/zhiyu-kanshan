@@ -1,20 +1,10 @@
-import { create } from 'zustand'
-import type {
-  KnowledgeBaseId,
-  KnowledgeCard,
-  QuotaItem,
-  ReadingItem,
-  ReadingSource
-} from '@shared/types'
 import type { ClassifyResult } from '@shared/contracts'
+import type { KnowledgeBaseId, KnowledgeCard, QuotaItem, ReadingItem, ReadingSource } from '@shared/types'
+import { create } from 'zustand'
 import { db, type VisitRow } from '@/db'
 import { dayKey } from '@/lib/activity'
+import { type Persona, loadPersona as readPersona, schedulePersonaRefresh } from '@/lib/persona'
 import { earnEnergy } from '@/lib/petEnergy'
-import {
-  loadPersona as readPersona,
-  schedulePersonaRefresh,
-  type Persona
-} from '@/lib/persona'
 
 type Page = 'discover' | 'library' | 'persona' | 'settings'
 
@@ -97,8 +87,7 @@ export const useApp = create<AppState>((set, get) => ({
     const cur = get().cards.find((c) => c.id === id)
     if (!cur) return
     // 置信度不足就老实待着收件箱，不硬分
-    const baseId: KnowledgeBaseId =
-      r.confidence >= 0.5 ? (r.baseId as KnowledgeBaseId) : 'inbox'
+    const baseId: KnowledgeBaseId = r.confidence >= 0.5 ? (r.baseId as KnowledgeBaseId) : 'inbox'
     const next: KnowledgeCard = {
       ...cur,
       baseId,

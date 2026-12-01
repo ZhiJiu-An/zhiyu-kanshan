@@ -1,12 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import {
-  dayKey,
-  readDays,
-  readingStreak,
-  todayReadCount,
-  uniqueDays,
-  visitDays
-} from './activity'
+import { dayKey, readDays, readingStreak, todayReadCount, uniqueDays, visitDays } from './activity'
 
 const NOW = new Date(2026, 8, 2, 10, 30)
 
@@ -17,18 +10,12 @@ describe('activity 日键与去重', () => {
   })
 
   it('同一天多个时间戳只算一天', () => {
-    const days = uniqueDays([
-      new Date(2026, 8, 1, 8).getTime(),
-      new Date(2026, 8, 1, 20).getTime(),
-      null
-    ])
+    const days = uniqueDays([new Date(2026, 8, 1, 8).getTime(), new Date(2026, 8, 1, 20).getTime(), null])
     expect(days).toEqual(['2026-09-01'])
   })
 
   it('阅读日与到访日各自去重', () => {
-    expect(readDays([{ readAt: null }, { readAt: new Date(2026, 8, 1).getTime() }])).toEqual([
-      '2026-09-01'
-    ])
+    expect(readDays([{ readAt: null }, { readAt: new Date(2026, 8, 1).getTime() }])).toEqual(['2026-09-01'])
     expect(visitDays([{ day: '2026-09-02' }, { day: '2026-09-02' }])).toEqual(['2026-09-02'])
   })
 })

@@ -68,10 +68,7 @@ function isCooling(prefs: PetPrefs, key: string, now: number): boolean {
 export function markDisliked(prefs: PetPrefs, item: HotItem, now: number): PetPrefs {
   const ids = [...prefs.ids.filter((id) => id !== item.Url), item.Url].slice(-IDS_MAX)
   const key = sourceKeyOf(item)
-  const sources = [
-    ...prefs.sources.filter((s) => s.key !== key),
-    { key, at: now }
-  ].slice(-SOURCES_MAX)
+  const sources = [...prefs.sources.filter((s) => s.key !== key), { key, at: now }].slice(-SOURCES_MAX)
   return { ids, sources }
 }
 

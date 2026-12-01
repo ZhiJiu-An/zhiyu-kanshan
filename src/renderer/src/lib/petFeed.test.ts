@@ -1,12 +1,12 @@
-import { describe, expect, it } from 'vitest'
 import type { HotItem } from '@shared/types'
+import { describe, expect, it } from 'vitest'
 import {
   chooseNext,
   emptyPrefs,
   markDisliked,
   normalizePrefs,
-  sourceKeyOf,
-  SOURCE_COOLDOWN_MS
+  SOURCE_COOLDOWN_MS,
+  sourceKeyOf
 } from './petFeedPick'
 
 const now = new Date(2026, 10, 30, 12, 0, 0, 0).getTime()

@@ -1,9 +1,9 @@
-import { useEffect } from 'react'
 import { Bookmark, ExternalLink, RefreshCw, Sparkles, X } from 'lucide-react'
+import { useEffect } from 'react'
+import type { DiscoverThemeId } from '../bridge'
 import { themeName } from '../bridge'
 import { AnswerBody } from './AnswerPanel'
 import type { AskState } from './useAsk'
-import type { DiscoverThemeId } from '../bridge'
 
 /** 发现项与收藏文章共用的抽屉展示数据 */
 export interface DetailItem {
@@ -86,9 +86,7 @@ export default function DetailDrawer({
           <span>{item.author}</span>
           {item.summary && <span>摘要来自接口，完整观点请打开原文</span>}
         </div>
-        <p className="drawer-summary">
-          {item.summary || '接口没返回摘要，可以用下方按钮打开原文。'}
-        </p>
+        <p className="drawer-summary">{item.summary || '接口没返回摘要，可以用下方按钮打开原文。'}</p>
 
         <div className="drawer-actions">
           <button className="button primary" onClick={onExplain} disabled={busy}>

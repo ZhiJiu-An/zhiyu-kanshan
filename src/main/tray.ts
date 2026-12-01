@@ -1,12 +1,6 @@
-import { Tray, Menu, nativeImage, app } from 'electron'
-import {
-  createMainWindow,
-  createPetWindow,
-  getPetWindow,
-  markQuitting,
-  broadcastPetConfig
-} from './windows'
+import { app, Menu, nativeImage, Tray } from 'electron'
 import { loadConfig, saveConfig } from './config'
+import { broadcastPetConfig, createMainWindow, createPetWindow, getPetWindow, markQuitting } from './windows'
 
 let tray: Tray | null = null
 

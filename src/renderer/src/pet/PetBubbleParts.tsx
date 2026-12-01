@@ -1,5 +1,5 @@
 /** 桌宠气泡里的基础展示部件：小标题、标题、按钮、菜单行 */
-import React from 'react'
+import type React from 'react'
 
 export function Head({ text, extra }: { text: string; extra?: string }) {
   return (

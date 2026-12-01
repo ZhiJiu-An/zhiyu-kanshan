@@ -1,5 +1,5 @@
 import { contextBridge, ipcRenderer } from 'electron'
-import { ipc, type HotResponse } from '../shared/contracts'
+import { type HotResponse, ipc } from '../shared/contracts'
 
 const api = {
   hot: (limit: number): Promise<HotResponse> => ipcRenderer.invoke(ipc.hot, { limit }),
@@ -133,10 +133,9 @@ const api = {
     customModels?: { id: string; label: string; baseUrl: string; model: string; apiKey?: string }[]
   }) => ipcRenderer.invoke('config:set', patch),
   /** 切换已保存的自定义模型（密钥统一来自 .env） */
-  useModel: (id: string) => ipcRenderer.invoke(ipc.useModel, { id }),
-  testLlm: (patch?: {
-    llm?: { provider?: string; baseUrl?: string; model?: string; apiKey?: string }
-  }) => ipcRenderer.invoke(ipc.llmTest, patch ?? {})
+  activateModel: (id: string) => ipcRenderer.invoke(ipc.activateModel, { id }),
+  testLlm: (patch?: { llm?: { provider?: string; baseUrl?: string; model?: string; apiKey?: string } }) =>
+    ipcRenderer.invoke(ipc.llmTest, patch ?? {})
 }
 
 contextBridge.exposeInMainWorld('api', api)

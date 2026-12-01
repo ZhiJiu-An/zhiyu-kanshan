@@ -1,5 +1,5 @@
-import Dexie, { type Table } from 'dexie'
 import type { KnowledgeCard, QuotaItem, ReadingItem } from '@shared/types'
+import Dexie, { type Table } from 'dexie'
 
 export interface AuditRow {
   id?: number

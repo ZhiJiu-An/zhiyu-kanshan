@@ -4,13 +4,14 @@
  * 挑哪条由 petFeedPick 的纯逻辑决定，这里的职责是读偏好、落盘已读。
  * 人格锚点由调用方传入，内容供给本身不直接依赖人格模块。
  */
-import { db } from '@/db'
+
 import type { HotItem } from '@shared/types'
+import { db } from '@/db'
 import {
+  type Chosen,
   chooseNext,
   markDisliked as markDislikedPrefs,
   normalizePrefs,
-  type Chosen,
   type PetPrefs
 } from './petFeedPick'
 
@@ -75,9 +76,7 @@ export interface FeedAnchor {
   type: string | null
 }
 
-export async function pickNext(
-  anchor: FeedAnchor = { base: null, type: null }
-): Promise<Chosen | null> {
+export async function pickNext(anchor: FeedAnchor = { base: null, type: null }): Promise<Chosen | null> {
   const items = await readHot()
   if (!items.length) return null
 

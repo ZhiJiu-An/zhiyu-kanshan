@@ -5,7 +5,9 @@
  *           今日额度、桌宠窗口开关（由外层侧边栏负责）
  * [MOCK] 改名 / 专注 / 静音 / 减少动效 / 提醒频率 / 本地 JSON 导出导入 / 重置
  */
-import { useEffect, useState } from 'react'
+
+import type { PetQuietHours, PetReminders } from '@shared/petConfig'
+import type { QuotaItem } from '@shared/types'
 import {
   Cpu,
   Download,
@@ -19,23 +21,25 @@ import {
   Utensils,
   Zap
 } from 'lucide-react'
-import type { QuotaItem } from '@shared/types'
-import type { PetQuietHours, PetReminders } from '@shared/petConfig'
-import { energyLeft, feedOnce, loadEnergy, SATIETY_MAX, type Energy } from '@/lib/petEnergy'
+import { useEffect, useState } from 'react'
 import {
   applyBackup,
   backupFileName,
   clearLocalData,
   collectBackup,
   downloadJson,
-  parseBackup,
   type ImportMode,
-  type ParsedBackup
+  type ParsedBackup,
+  parseBackup
 } from '@/lib/backup'
+import { type Energy, energyLeft, feedOnce, loadEnergy, SATIETY_MAX } from '@/lib/petEnergy'
 
 type Provider = 'deepseek' | 'dashscope' | 'openai' | 'ollama' | 'custom'
 
-const PRESETS: Record<Exclude<Provider, 'custom'>, { label: string; baseUrl: string; model: string; hint: string }> = {
+const PRESETS: Record<
+  Exclude<Provider, 'custom'>,
+  { label: string; baseUrl: string; model: string; hint: string }
+> = {
   deepseek: {
     label: 'DeepSeek',
     baseUrl: 'https://api.deepseek.com/v1',
@@ -253,8 +257,8 @@ export default function SettingsPage({ s, patch, notify, snapshot, onImport, onR
     await refreshBackend()
   }
 
-  async function useModel(id: string) {
-    const ok = await window.api.useModel(id)
+  async function activateModel(id: string) {
+    const ok = await window.api.activateModel(id)
     if (ok) {
       notify('已切换模型')
       await refreshBackend()
@@ -326,7 +330,9 @@ export default function SettingsPage({ s, patch, notify, snapshot, onImport, onR
       }
       setPending(parsed)
     } catch (e) {
-      notify(e instanceof Error && e.message !== '备份格式不正确' ? e.message : '备份格式不正确，未修改现有数据')
+      notify(
+        e instanceof Error && e.message !== '备份格式不正确' ? e.message : '备份格式不正确，未修改现有数据'
+      )
     }
   }
 
@@ -377,7 +383,6 @@ export default function SettingsPage({ s, patch, notify, snapshot, onImport, onR
     <>
       <div className="page-heading">
         <div>
-          <span className="overline">KANSHAN · SETTINGS</span>
           <h1>设置</h1>
           <p>伙伴偏好保存在本地并同步给桌面看山；知乎账号与模型配置只写入 Electron 主进程。</p>
         </div>
@@ -417,7 +422,11 @@ export default function SettingsPage({ s, patch, notify, snapshot, onImport, onR
               </label>
               {[
                 { key: 'quiet' as const, label: '专注模式', sub: '桌面看山暂停主动冒泡，点击仍可互动' },
-                { key: 'muted' as const, label: '降低打扰', sub: '暂停主动冒泡，与浮宠右键「安静 30 分钟」共用状态' }
+                {
+                  key: 'muted' as const,
+                  label: '降低打扰',
+                  sub: '暂停主动冒泡，与浮宠右键「安静 30 分钟」共用状态'
+                }
               ].map((x) => (
                 <label className="setting-row" key={x.key}>
                   <span>
@@ -455,9 +464,7 @@ export default function SettingsPage({ s, patch, notify, snapshot, onImport, onR
                   className="switch"
                   type="checkbox"
                   checked={s.quietHours.enabled}
-                  onChange={(e) =>
-                    setPref({ quietHours: { ...s.quietHours, enabled: e.target.checked } })
-                  }
+                  onChange={(e) => setPref({ quietHours: { ...s.quietHours, enabled: e.target.checked } })}
                 />
               </label>
               {s.quietHours.enabled && (
@@ -470,17 +477,13 @@ export default function SettingsPage({ s, patch, notify, snapshot, onImport, onR
                     <input
                       type="time"
                       value={s.quietHours.start}
-                      onChange={(e) =>
-                        setPref({ quietHours: { ...s.quietHours, start: e.target.value } })
-                      }
+                      onChange={(e) => setPref({ quietHours: { ...s.quietHours, start: e.target.value } })}
                     />
                     <span>—</span>
                     <input
                       type="time"
                       value={s.quietHours.end}
-                      onChange={(e) =>
-                        setPref({ quietHours: { ...s.quietHours, end: e.target.value } })
-                      }
+                      onChange={(e) => setPref({ quietHours: { ...s.quietHours, end: e.target.value } })}
                     />
                   </span>
                 </div>
@@ -505,7 +508,9 @@ export default function SettingsPage({ s, patch, notify, snapshot, onImport, onR
               <label className="setting-row">
                 <span>
                   <strong>饱食度与能量</strong>
-                  <small>每收下一张知识卡 +1 能量，1 能量喂一次；饱食度上限 {SATIETY_MAX}，每 3 小时掉 1 点</small>
+                  <small>
+                    每收下一张知识卡 +1 能量，1 能量喂一次；饱食度上限 {SATIETY_MAX}，每 3 小时掉 1 点
+                  </small>
                 </span>
                 <input
                   className="switch"
@@ -524,7 +529,11 @@ export default function SettingsPage({ s, patch, notify, snapshot, onImport, onR
                       <Zap size={12} /> 待用能量 {energy ? energyLeft(energy) : 0}
                     </small>
                   </span>
-                  <button className="button" onClick={() => void feedNow()} disabled={cfg?.pet.energy === false}>
+                  <button
+                    className="button"
+                    onClick={() => void feedNow()}
+                    disabled={cfg?.pet.energy === false}
+                  >
                     喂一次
                   </button>
                 </div>
@@ -565,7 +574,8 @@ export default function SettingsPage({ s, patch, notify, snapshot, onImport, onR
 
               <h3 className="settings-subhead">本地数据与隐私</h3>
               <p className="settings-note">
-                备份包含知识卡、收藏文章、打卡记录与成长数据（存于 IndexedDB），以及界面偏好；不包含知乎密钥与模型 API Key。
+                备份包含知识卡、收藏文章、打卡记录与成长数据（存于
+                IndexedDB），以及界面偏好；不包含知乎密钥与模型 API Key。
               </p>
               <div className="button-row settings-actions">
                 <button className="button" onClick={exportBackup}>
@@ -608,8 +618,8 @@ export default function SettingsPage({ s, patch, notify, snapshot, onImport, onR
               <div className="settings-panel-head">
                 <h2>知乎配置</h2>
                 <p>
-                  在知乎开放平台生成 Access Secret 后粘到这里。保存时由主进程写回项目根{' '}
-                  <code>.env</code>，也可以直接编辑 .env 的 <code>ZHIHU_ACCESS_SECRET</code>。
+                  在知乎开放平台生成 Access Secret 后粘到这里。保存时由主进程写回项目根 <code>.env</code>
+                  ，也可以直接编辑 .env 的 <code>ZHIHU_ACCESS_SECRET</code>。
                 </p>
               </div>
               <div className="setting-row">
@@ -628,7 +638,9 @@ export default function SettingsPage({ s, patch, notify, snapshot, onImport, onR
               <label className="setting-row">
                 <span>
                   <strong>Access Secret</strong>
-                  <small>{cfg?.hasSecret ? '已配置，要换就粘新的（会覆盖 .env 中的值）' : '粘贴知乎开放平台的密钥'}</small>
+                  <small>
+                    {cfg?.hasSecret ? '已配置，要换就粘新的（会覆盖 .env 中的值）' : '粘贴知乎开放平台的密钥'}
+                  </small>
                 </span>
                 <input
                   type="password"
@@ -715,7 +727,10 @@ export default function SettingsPage({ s, patch, notify, snapshot, onImport, onR
                     {PRESETS[p].label}
                   </button>
                 ))}
-                <button className={provider === 'custom' ? 'active' : ''} onClick={() => setProvider('custom')}>
+                <button
+                  className={provider === 'custom' ? 'active' : ''}
+                  onClick={() => setProvider('custom')}
+                >
                   自定义
                 </button>
               </div>
@@ -729,7 +744,11 @@ export default function SettingsPage({ s, patch, notify, snapshot, onImport, onR
                   <strong>Base URL</strong>
                   <small>以 /v1 结尾的兼容地址</small>
                 </span>
-                <input value={baseUrl} onChange={(e) => setBaseUrl(e.target.value)} placeholder="https://…/v1" />
+                <input
+                  value={baseUrl}
+                  onChange={(e) => setBaseUrl(e.target.value)}
+                  placeholder="https://…/v1"
+                />
               </label>
               <label className="setting-row">
                 <span>
@@ -768,7 +787,8 @@ export default function SettingsPage({ s, patch, notify, snapshot, onImport, onR
 
               <h3 className="settings-subhead">我的模型</h3>
               <p className="settings-note">
-                可以保存多条自定义端点，随时切换；每条 Key 会写回 .env（LLM_KEY_&lt;ID&gt;），config.json 不保存密钥。
+                可以保存多条自定义端点，随时切换；每条 Key 会写回 .env（LLM_KEY_&lt;ID&gt;），config.json
+                不保存密钥。
               </p>
               <div className="model-list">
                 {models.length === 0 && <p className="settings-note">还没有保存的模型。</p>}
@@ -786,19 +806,29 @@ export default function SettingsPage({ s, patch, notify, snapshot, onImport, onR
                         {active ? (
                           <span className="pill">使用中</span>
                         ) : (
-                          <button className="button" onClick={() => void useModel(m.id)}>
+                          <button className="button" onClick={() => void activateModel(m.id)}>
                             使用
                           </button>
                         )}
                         <button
                           className="button"
                           onClick={() =>
-                            setModelForm({ id: m.id, label: m.label, baseUrl: m.baseUrl, model: m.model, apiKey: '' })
+                            setModelForm({
+                              id: m.id,
+                              label: m.label,
+                              baseUrl: m.baseUrl,
+                              model: m.model,
+                              apiKey: ''
+                            })
                           }
                         >
                           编辑
                         </button>
-                        <button className="text-button danger" onClick={() => void removeModel(m.id)} aria-label="删除模型">
+                        <button
+                          className="text-button danger"
+                          onClick={() => void removeModel(m.id)}
+                          aria-label="删除模型"
+                        >
                           <Trash2 size={15} />
                         </button>
                       </div>
@@ -844,7 +874,11 @@ export default function SettingsPage({ s, patch, notify, snapshot, onImport, onR
                   <label className="setting-row">
                     <span>
                       <strong>API Key</strong>
-                      <small>{modelForm.id ? '留空则沿用这条模型已有的 Key' : '本地 Ollama 可留空；保存后写入 .env'}</small>
+                      <small>
+                        {modelForm.id
+                          ? '留空则沿用这条模型已有的 Key'
+                          : '本地 Ollama 可留空；保存后写入 .env'}
+                      </small>
                     </span>
                     <input
                       type="password"
@@ -883,11 +917,9 @@ export default function SettingsPage({ s, patch, notify, snapshot, onImport, onR
             </span>
             <h2>要怎样导入这份备份？</h2>
             <p>
-              备份含知识卡 {pending.payload.cards.length} 张、收藏文章 {pending.payload.readingItems.length} 篇、打卡{' '}
-              {pending.payload.visits.length} 天
-              {pending.exportedAt
-                ? ` · 导出于 ${new Date(pending.exportedAt).toLocaleString('zh-CN')}`
-                : ''}
+              备份含知识卡 {pending.payload.cards.length} 张、收藏文章 {pending.payload.readingItems.length}{' '}
+              篇、打卡 {pending.payload.visits.length} 天
+              {pending.exportedAt ? ` · 导出于 ${new Date(pending.exportedAt).toLocaleString('zh-CN')}` : ''}
               。
             </p>
             <div className="soft-box">

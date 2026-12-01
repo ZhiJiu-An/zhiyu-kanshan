@@ -69,11 +69,7 @@ export function PetAvatar({ skin, state = 'idle', size, label = '看山', onClic
       )}
       {overlay === 'eating' && (
         <svg className="pa-overlay pa-eating" viewBox="0 0 24 24" aria-hidden="true">
-          <path
-            d="M3 12c4-5 10-5 14 0-4 5-10 5-14 0Zm14 0 4-3v6l-4-3Z"
-            fill="currentColor"
-            opacity=".85"
-          />
+          <path d="M3 12c4-5 10-5 14 0-4 5-10 5-14 0Zm14 0 4-3v6l-4-3Z" fill="currentColor" opacity=".85" />
           <circle cx="8" cy="11.4" r="1" fill="#fff" />
         </svg>
       )}

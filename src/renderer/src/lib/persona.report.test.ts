@@ -6,15 +6,16 @@
  *
  * 复用 computePersona / computeAxes 真实实现，避免脚本里重写一套投票逻辑导致口径漂移。
  */
-import { describe, expect, it, vi } from 'vitest'
+
 import { readFileSync } from 'node:fs'
+import { describe, expect, it, vi } from 'vitest'
 
 vi.mock('@/db', () => ({
   db: { kv: { get: async () => undefined, put: async () => undefined }, cards: { toArray: async () => [] } }
 }))
 
-import { AXES, MIN_SAMPLE, computeAxes, computePersona, statusChips } from './persona'
 import type { KnowledgeCard } from '@shared/types'
+import { AXES, computeAxes, computePersona, MIN_SAMPLE, statusChips } from './persona'
 
 const file = process.env.KS_PERSONA_BACKUP
 

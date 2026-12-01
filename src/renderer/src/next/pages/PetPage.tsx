@@ -2,17 +2,18 @@
  * 看山伙伴。
  * [MOCK] 皮肤/共同记忆/成长值本地演示；性格面板与桌宠窗口来自后端。
  */
-import React from 'react'
-import { ArrowRight, BookOpen, Heart, Sparkles, Utensils, Zap } from 'lucide-react'
+
 import type { PetState } from '@shared/contracts'
-import { PetAvatar } from '@/pet/PetAvatar'
-import type { PetSnapshot } from '@/lib/petSnapshot'
+import { ArrowRight, BookOpen, Heart, Sparkles, Utensils, Zap } from 'lucide-react'
+import type React from 'react'
 import type { Persona } from '@/lib/persona'
+import type { PetSnapshot } from '@/lib/petSnapshot'
+import { PetAvatar } from '@/pet/PetAvatar'
 import Heading from '../components/Heading'
-import PersonaPanel from '../PersonaPanel'
-import PersonalityHighlight, { MOCK_PERSONALITY } from '../PersonalityHighlight'
 import { skins } from '../data'
-import { petStateLabel, petTabs, type Page, type PetTab } from '../workspaceStore'
+import PersonalityHighlight, { MOCK_PERSONALITY } from '../PersonalityHighlight'
+import PersonaPanel from '../PersonaPanel'
+import { type Page, type PetTab, petStateLabel, petTabs } from '../workspaceStore'
 
 interface Props {
   name: string
@@ -105,15 +106,13 @@ export default function PetPage({
               </button>
             </div>
           )}
-          <div className="showcase-status">
-            当前状态：{petStateLabel[petState]} · 外观不会改变性格
-          </div>
+          <div className="showcase-status">当前状态：{petStateLabel[petState]} · 外观不会改变性格</div>
         </section>
         <section>
           <div className="pet-metrics">
             <PersonalityHighlight
               main={persona?.main ?? MOCK_PERSONALITY.main}
-              recent={persona?.main ? persona.recent ?? null : MOCK_PERSONALITY.recent}
+              recent={persona?.main ? (persona.recent ?? null) : MOCK_PERSONALITY.recent}
               demo={!persona?.main}
               onOpen={onOpenPersonality}
             />
@@ -158,12 +157,7 @@ export default function PetPage({
             ))}
           </div>
           {petTab === '衣橱' && (
-            <div
-              id="pet-panel-衣橱"
-              role="tabpanel"
-              aria-labelledby="pet-tab-衣橱"
-              className="skin-grid"
-            >
+            <div id="pet-panel-衣橱" role="tabpanel" aria-labelledby="pet-tab-衣橱" className="skin-grid">
               {skins.map((sk, i) => (
                 <button
                   key={sk.name}

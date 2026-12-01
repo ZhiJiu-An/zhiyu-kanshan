@@ -4,7 +4,9 @@ import type { FeedItem } from './useDiscoverFeed'
 function dateText(v?: string): string {
   if (!v) return ''
   const d = new Date(v)
-  return Number.isNaN(d.getTime()) ? '' : `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+  return Number.isNaN(d.getTime())
+    ? ''
+    : `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 }
 
 export default function GlobalSection({

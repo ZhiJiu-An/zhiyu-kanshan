@@ -8,8 +8,9 @@
  * 两部分使用独立 kv 标记，只各执行一次；`welcome` 演示卡和「链接收藏 / 资料整理」
  * 这类非知识卡条目不迁移。`saved` / `read` / `progress` 指向预置演示正文，属于 mock，不迁移。
  */
-import { db } from '@/db'
+
 import { KNOWLEDGE_BASES, type KnowledgeBaseId, type KnowledgeCard, type ReadingItem } from '@shared/types'
+import { db } from '@/db'
 
 const READ_FLAG = 'readingItemsMigrated'
 const CARDS_FLAG = 'legacyCardsMigrated'

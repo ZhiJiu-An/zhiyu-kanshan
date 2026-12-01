@@ -169,7 +169,7 @@ async function gotoPersona(api) {
   }, 8000)
 }
 
-async function reloadAndWait(api, pageUrl) {
+async function reloadAndWait(api) {
   await api.ev('location.reload()')
   await sleep(500)
   return waitFor(async () => {
@@ -239,7 +239,11 @@ async function main() {
     await api.ev(seed([...Array(7).fill('tech')]))
     await reloadAndWait(api, pageUrl)
     let t = await gotoPersona(api)
-    check('出现「观察中，再收几张就能看出倾向」', Boolean(t?.includes('观察中，再收几张就能看出倾向')), '没找到整句')
+    check(
+      '出现「观察中，再收几张就能看出倾向」',
+      Boolean(t?.includes('观察中，再收几张就能看出倾向')),
+      '没找到整句'
+    )
     check('不展示四字母类型', Boolean(t && !/长期 · \d+ 张/.test(t)), '出现了类型')
 
     console.log('\n2/6 第 8 张')
@@ -298,7 +302,11 @@ async function main() {
     await api.ev(seed([...Array(8).fill('tech')]))
     await reloadAndWait(api, pageUrl)
     t = await gotoPersona(api)
-    check('重启后先用 8 张渲染', Boolean(t?.includes('长期 · 8 张')), t?.match(/长期 · \d+ 张/)?.[0] ?? '没找到样本数')
+    check(
+      '重启后先用 8 张渲染',
+      Boolean(t?.includes('长期 · 8 张')),
+      t?.match(/长期 · \d+ 张/)?.[0] ?? '没找到样本数'
+    )
     // 绕开应用事件直接写库，只刷新页面：缓存先出，随后后台重算追上
     await api.ev(`(async () => {
       const open = () => new Promise((res, rej) => {
@@ -352,10 +360,14 @@ async function main() {
         }
         return true
       })()`)
-      hit = await waitFor(async () => {
-        const x = await api.body()
-        return pool.find((s) => x.includes(s)) ?? null
-      }, 3000, 200).then((v) => v ?? '')
+      hit = await waitFor(
+        async () => {
+          const x = await api.body()
+          return pool.find((s) => x.includes(s)) ?? null
+        },
+        3000,
+        200
+      ).then((v) => v ?? '')
     }
     check('气泡命中 ISTJ 文案池', Boolean(hit), '没命中专属文案')
     if (hit) console.log(`     气泡：${hit}`)

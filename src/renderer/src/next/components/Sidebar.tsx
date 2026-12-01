@@ -9,11 +9,9 @@ interface Props {
   userName: string
   petVisible: boolean
   toolbox: boolean
-  showFloat: boolean
   onGo: (p: Page) => void
   onOpenToolbox: () => void
   onTogglePet: () => void
-  onToggleFloat: () => void
 }
 
 export default function Sidebar({
@@ -23,11 +21,9 @@ export default function Sidebar({
   userName,
   petVisible,
   toolbox,
-  showFloat,
   onGo,
   onOpenToolbox,
-  onTogglePet,
-  onToggleFloat
+  onTogglePet
 }: Props) {
   return (
     <aside className={`sidebar ${mobile ? 'open' : ''}`}>
@@ -69,11 +65,6 @@ export default function Sidebar({
         <PawPrint size={18} />
         {petVisible ? '收起看山' : '唤出看山'}
         <span className="tiny-badge">桌面</span>
-      </button>
-      <button className="side-tool" onClick={onToggleFloat}>
-        <PawPrint size={18} />
-        {showFloat ? '收起页面浮宠' : '页面浮宠'}
-        <span className="tiny-badge">演示</span>
       </button>
       <div className="sidebar-bottom">
         <div className="sidebar-note">

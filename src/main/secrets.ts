@@ -1,6 +1,6 @@
 import { dirname, join, resolve } from 'node:path'
 import { app, safeStorage } from 'electron'
-import { loadConfig, saveConfig, type LlmProvider } from './config'
+import { type LlmProvider, loadConfig, saveConfig } from './config'
 import { loadEnvFile } from './env'
 
 /**

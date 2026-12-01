@@ -1,12 +1,15 @@
-import { ipcMain, BrowserWindow, app } from 'electron'
-import { z } from 'zod'
 import { ipc } from '@shared/contracts'
-import { AnswerArgs, ClassifyArgs, ConfigPatch, HotArgs, SearchArgs } from './schemas'
-import { answerStream, runJson, searchGlobal, searchZhihu } from './zhihu-cli'
-import { classify } from './classify'
+import { isPetSizeMode } from '@shared/petLayout'
 import { topicOf } from '@shared/topics'
+import { createTtlCache } from '@shared/ttlCache'
+import type { FavoriteItem, HotItem, QuotaItem } from '@shared/types'
+import { app, BrowserWindow, ipcMain } from 'electron'
+import { z } from 'zod'
+import { classify } from './classify'
 import { loadConfig, saveConfig } from './config'
+import { fixtureAnswer, fixtureFavorites, fixtureGlobal, fixtureHot, fixtureSearch } from './fixtures'
 import { openExternalSafe } from './links'
+import { AnswerArgs, ClassifyArgs, ConfigPatch, HotArgs, SearchArgs } from './schemas'
 import {
   hasLlmApiKey,
   hasZhihuSecret,
@@ -16,22 +19,19 @@ import {
   setModelApiKey,
   setZhihuSecret
 } from './secrets'
-import { fixtureHot, fixtureSearch, fixtureGlobal, fixtureFavorites, fixtureAnswer } from './fixtures'
 import {
-  getPetWindow,
-  getMainWindow,
-  focusMain,
-  createPetWindow,
-  resizePet,
   beginPetDrag,
-  tickPetDrag,
-  endPetDrag,
   broadcastPetConfig,
-  markQuitting
+  createPetWindow,
+  endPetDrag,
+  focusMain,
+  getMainWindow,
+  getPetWindow,
+  markQuitting,
+  resizePet,
+  tickPetDrag
 } from './windows'
-import { isPetSizeMode } from '@shared/petLayout'
-import { createTtlCache } from '@shared/ttlCache'
-import type { FavoriteItem, HotItem, QuotaItem } from '@shared/types'
+import { answerStream, runJson, searchGlobal, searchZhihu } from './zhihu-cli'
 
 const DEMO_HINT = '【演示模式】使用本地快照，未调用真实接口'
 /** 热榜 30 分钟一刷；多个窗口共享同一份缓存，30 分钟内只打一次上游 */
@@ -80,8 +80,7 @@ export function registerIpc(): void {
     const n = global ? Math.min(count, 20) : Math.min(count, 10)
     const fallback = () =>
       global ? tagTopics(fixtureGlobal().slice(0, n)) : tagTopics(fixtureSearch().slice(0, n))
-    if (loadConfig().demoMode)
-      return { items: fallback(), demo: true, reason: '演示模式已开启', scope }
+    if (loadConfig().demoMode) return { items: fallback(), demo: true, reason: '演示模式已开启', scope }
     try {
       if (global) {
         const items = await searchGlobal(query, n)
@@ -95,10 +94,15 @@ export function registerIpc(): void {
   })
 
   ipcMain.handle(ipc.favorites, async (_e, limit = 20) => {
-    if (loadConfig().demoMode) return { items: fixtureFavorites().slice(0, limit), demo: true, reason: '演示模式已开启' }
+    if (loadConfig().demoMode)
+      return { items: fixtureFavorites().slice(0, limit), demo: true, reason: '演示模式已开启' }
     try {
       const res = await runJson<{ Data: { Items: FavoriteItem[] } }>([
-        'me', 'favorites', 'recent', '--limit', String(limit)
+        'me',
+        'favorites',
+        'recent',
+        '--limit',
+        String(limit)
       ])
       return { items: res.Data.Items, demo: false, reason: '' }
     } catch (err) {
@@ -258,7 +262,7 @@ export function registerIpc(): void {
   })
 
   /** 切换一条已保存的自定义模型（密钥统一来自 .env） */
-  ipcMain.handle(ipc.useModel, (_e, raw) => {
+  ipcMain.handle(ipc.activateModel, (_e, raw) => {
     const { id } = z.object({ id: z.string().min(1) }).parse(raw)
     const m = loadConfig().customModels.find((x) => x.id === id)
     if (!m) return false
@@ -327,8 +331,6 @@ function tagTopics<T extends { Title: string; Summary?: string; ContentText?: st
     topic: topicOf(it.Title, String(it.Summary ?? it.ContentText ?? ''))
   }))
 }
-
-
 
 function chunk(s: string, size: number): string[] {
   const out: string[] = []

@@ -2,8 +2,9 @@
  * 阅读足迹。
  * [BACKEND] 由本地到访记录与已读文章推算。
  */
-import { BookOpen, CalendarDays, Flame, Leaf, Sparkles } from 'lucide-react'
+
 import { KNOWLEDGE_BASES, type ReadingItem } from '@shared/types'
+import { BookOpen, CalendarDays, Flame, Leaf, Sparkles } from 'lucide-react'
 import { dayKey as dateOf } from '@/lib/activity'
 import Heading from '../components/Heading'
 import type { Card } from '../data'
@@ -41,10 +42,7 @@ export default function HistoryPage({
 
   return (
     <>
-      <Heading
-        label="每一步小小的探索，都算数"
-        sub="不比较速度，只记录你与世界相遇的时刻。"
-      />
+      <Heading label="每一步小小的探索，都算数" sub="不比较速度，只记录你与世界相遇的时刻。" />
       <div className="stat-row">
         <div>
           <CalendarDays />
@@ -67,9 +65,7 @@ export default function HistoryPage({
           <span>份知识收获</span>
         </div>
       </div>
-      <p className="fine-print">
-        连续阅读按最近一次已读日向前计算，中断后只保留最近一段，不按自然日累积。
-      </p>
+      <p className="fine-print">连续阅读按最近一次已读日向前计算，中断后只保留最近一段，不按自然日累积。</p>
       <div className="history-layout">
         <section className="panel calendar-panel">
           <div className="section-heading">
@@ -103,7 +99,11 @@ export default function HistoryPage({
                   }
                 >
                   {i + 1}
-                  {visited ? <span className={read ? 'both' : undefined}>✦</span> : read ? <span>✧</span> : null}
+                  {visited ? (
+                    <span className={read ? 'both' : undefined}>✦</span>
+                  ) : read ? (
+                    <span>✧</span>
+                  ) : null}
                 </button>
               )
             })}

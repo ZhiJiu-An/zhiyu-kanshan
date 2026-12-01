@@ -4,15 +4,10 @@
  * 这里只放类型、默认值、迁移与纯常量；所有页面与组件共享同一份定义。
  * 知识卡、收藏文章、打卡记录以 IndexedDB 为准，不在这个 Store 里。
  */
-import {
-  BookOpen,
-  ChartNoAxesCombined,
-  Compass,
-  Home,
-  PawPrint
-} from 'lucide-react'
-import { DEFAULT_QUIET_HOURS, type PetQuietHours, type PetReminders } from '@shared/petConfig'
+
 import type { PetState } from '@shared/contracts'
+import { DEFAULT_QUIET_HOURS, type PetQuietHours, type PetReminders } from '@shared/petConfig'
+import { BookOpen, ChartNoAxesCombined, Compass, Home, PawPrint } from 'lucide-react'
 import type { Card } from './data'
 
 export type Page = 'home' | 'discover' | 'library' | 'pet' | 'history' | 'settings'

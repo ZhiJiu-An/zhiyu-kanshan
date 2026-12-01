@@ -4,12 +4,13 @@
  * [BACKEND] 来自 lib/persona.ts：长期主人格 + 近 30 天副人格、四轴占比、样本量、防抖状态。
  * 底部的「8 个锚点类型」是人格文案用的固定类型表，只作参照，不参与计算。
  */
-import { useEffect, useMemo } from 'react'
-import { Sparkles } from 'lucide-react'
+
 import { KNOWLEDGE_BASES } from '@shared/types'
-import { useApp } from '@/stores/app'
-import { AXES, MIN_SAMPLE, baseOfType, statusChips, type PersonaBlock } from '@/lib/persona'
+import { Sparkles } from 'lucide-react'
+import { useEffect, useMemo } from 'react'
+import { AXES, MIN_SAMPLE, type PersonaBlock, statusChips } from '@/lib/persona'
 import { ANCHOR_TYPES, groupOf } from '@/lib/personaCopy'
+import { useApp } from '@/stores/app'
 
 export default function PersonaPanel() {
   const { persona, cards, loadPersona, refreshPersona } = useApp()
@@ -70,7 +71,11 @@ export default function PersonaPanel() {
                   <div>
                     <span>
                       {a.first}/{a.second}
-                      {weak && <span className="mini-tag" style={{ marginLeft: 6 }}>中间型</span>}
+                      {weak && (
+                        <span className="mini-tag" style={{ marginLeft: 6 }}>
+                          中间型
+                        </span>
+                      )}
                     </span>
                     <strong>{share}%</strong>
                   </div>
@@ -93,15 +98,13 @@ export default function PersonaPanel() {
           )}
         </>
       ) : (
-        <>
-          <div className="soft-box" style={{ marginTop: 10 }}>
-            <Sparkles />
-            <h3>观察中，再收几张就能看出倾向</h3>
-            <p>
-              已归类 {dist.total} 张，满 {MIN_SAMPLE} 张生成第一版。
-            </p>
-          </div>
-        </>
+        <div className="soft-box" style={{ marginTop: 10 }}>
+          <Sparkles />
+          <h3>观察中，再收几张就能看出倾向</h3>
+          <p>
+            已归类 {dist.total} 张，满 {MIN_SAMPLE} 张生成第一版。
+          </p>
+        </div>
       )}
 
       <p className="fine-print" style={{ marginTop: 10 }}>
@@ -134,11 +137,7 @@ export default function PersonaPanel() {
           const current = main?.type === a.type
           const group = groupOf(a.type)
           return (
-            <div
-              className={`anchor-type${current ? ' current' : ''}`}
-              data-group={group}
-              key={a.type}
-            >
+            <div className={`anchor-type${current ? ' current' : ''}`} data-group={group} key={a.type}>
               <strong>
                 {a.type}
                 {current && <em>当前</em>}
