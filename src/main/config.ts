@@ -21,6 +21,11 @@ export interface LlmConfig {
   provider: LlmProvider
   baseUrl: string
   model: string
+  /**
+   * 用户在设置里点了「清除 Key」后置真：
+   * 连 .env / 系统环境变量里的 Key 一起停用，直到重新填写并保存 Key。
+   */
+  envKeyDisabled?: boolean
 }
 
 /** 用户自己添加的模型端点，可保存多条并随时切换；同样不保存 Key */
@@ -121,11 +126,11 @@ function normalizeSecrets(value: unknown): SecretBlobs | undefined {
   if (!value || typeof value !== 'object') return undefined
   const raw = value as SecretBlobs
   const next: SecretBlobs = {}
-  if (typeof raw.zhihu === 'string') next.zhihu = raw.zhihu
-  if (typeof raw.llm === 'string') next.llm = raw.llm
+  if (typeof raw.zhihu === 'string' && raw.zhihu) next.zhihu = raw.zhihu
+  if (typeof raw.llm === 'string' && raw.llm) next.llm = raw.llm
   if (raw.models && typeof raw.models === 'object') {
     const models = Object.entries(raw.models).filter(
-      (entry): entry is [string, string] => typeof entry[1] === 'string'
+      (entry): entry is [string, string] => typeof entry[1] === 'string' && Boolean(entry[1])
     )
     if (models.length) next.models = Object.fromEntries(models)
   }
@@ -155,7 +160,8 @@ export function loadConfig(): AppConfig {
             ? (llm.provider as LlmProvider)
             : DEFAULTS.llm.provider,
           baseUrl: typeof llm.baseUrl === 'string' ? llm.baseUrl : DEFAULTS.llm.baseUrl,
-          model: typeof llm.model === 'string' ? llm.model : DEFAULTS.llm.model
+          model: typeof llm.model === 'string' ? llm.model : DEFAULTS.llm.model,
+          envKeyDisabled: llm.envKeyDisabled === true
         },
         customModels: normalizeModels(raw.customModels),
         pet: normalizePetConfig(raw.pet),
@@ -184,7 +190,8 @@ export function saveConfig(patch: ConfigInput): AppConfig {
     llm: {
       provider: patch.llm?.provider ?? prev.llm.provider,
       baseUrl: patch.llm?.baseUrl ?? prev.llm.baseUrl,
-      model: patch.llm?.model ?? prev.llm.model
+      model: patch.llm?.model ?? prev.llm.model,
+      envKeyDisabled: patch.llm?.envKeyDisabled ?? prev.llm.envKeyDisabled
     },
     customModels: patch.customModels
       ? patch.customModels.map((m) => ({ id: m.id, label: m.label, baseUrl: m.baseUrl, model: m.model }))
@@ -200,6 +207,17 @@ export function saveConfig(patch: ConfigInput): AppConfig {
             : prev.secrets?.models
         }
       : prev.secrets
+  }
+  // 空字符串代表「清除」：落盘前把空值去掉，别在 config.json 里留空壳
+  if (next.secrets) {
+    for (const key of ['zhihu', 'llm'] as const) if (!next.secrets[key]) delete next.secrets[key]
+    if (next.secrets.models) {
+      for (const [id, blob] of Object.entries(next.secrets.models)) {
+        if (!blob) delete next.secrets.models[id]
+      }
+      if (!Object.keys(next.secrets.models).length) delete next.secrets.models
+    }
+    if (!Object.keys(next.secrets).length) next.secrets = undefined
   }
   const p = configPath()
   mkdirSync(dirname(p), { recursive: true })

@@ -47,11 +47,21 @@ interface Props {
   snapshot: unknown
   onImport: (data: unknown) => void
   onReset: () => void
+  /** 从聊天页「去配置模型」跳进来时直接落在模型标签 */
+  initialTab?: TabId
 }
 
-export default function SettingsPage({ s, patch, notify, snapshot, onImport, onReset }: Props) {
+export default function SettingsPage({
+  s,
+  patch,
+  notify,
+  snapshot,
+  onImport,
+  onReset,
+  initialTab
+}: Props) {
   const loadTodos = useApp((v) => v.loadTodos)
-  const [tab, setTab] = useState<TabId>('pet')
+  const [tab, setTab] = useState<TabId>(initialTab ?? 'pet')
   const [cfg, setCfg] = useState<BackendConfig | null>(null)
   const [quota, setQuota] = useState<QuotaItem[]>([])
   const [secret, setSecret] = useState('')
@@ -124,7 +134,19 @@ export default function SettingsPage({ s, patch, notify, snapshot, onImport, onR
       }
     })
     setLlmKey('')
-    notify(llmKey.trim() ? '模型配置已保存，Key 已写入 .env' : '模型配置已保存')
+    notify(llmKey.trim() ? '模型配置已保存，Key 已加密保存到本机' : '模型配置已保存')
+    await refreshBackend()
+  }
+
+  /** 清除模型 Key：本机与 .env 里的都停用，重新保存 Key 后恢复 */
+  async function clearLlmKey() {
+    const r = await window.api.clearLlmKey()
+    setLlmKey('')
+    notify(
+      r.env
+        ? '已清除并停用模型 Key（含 .env 里的）；重新填写并保存即可恢复'
+        : '已清除模型 Key，重新填写并保存即可恢复'
+    )
     await refreshBackend()
   }
 
@@ -260,7 +282,7 @@ export default function SettingsPage({ s, patch, notify, snapshot, onImport, onR
       const stats = await applyBackup(pending.payload, mode)
       if (pending.prefs) onImport(pending.prefs)
       notify(
-        `${mode === 'replace' ? '已替换' : '已合并'} · 知识卡 ${stats.cards} 张、收藏 ${stats.readingItems} 篇、打卡 ${stats.visits} 天`
+        `${mode === 'replace' ? '已替换' : '已合并'} · 知识卡 ${stats.cards} 张、收藏 ${stats.readingItems} 篇、打卡 ${stats.visits} 天、对话 ${stats.conversations} 个`
       )
     } catch {
       notify('导入失败，本地数据已回滚到导入前')
@@ -377,6 +399,7 @@ export default function SettingsPage({ s, patch, notify, snapshot, onImport, onR
               onModelForm={setModelForm}
               onPickPreset={pickPreset}
               onSave={() => void saveLlm()}
+              onClearKey={() => void clearLlmKey()}
               onTest={() => void testLlm()}
               onSaveModel={() => void saveModel()}
               onActivateModel={(id) => void activateModel(id)}

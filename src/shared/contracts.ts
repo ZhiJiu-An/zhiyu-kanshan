@@ -14,8 +14,15 @@ export const ipc = {
   quota: 'zhihu:quota',
   classify: 'llm:classify',
   llmTest: 'llm:test',
+  /** 聊天：主进程按 requestId 转发模型增量 */
+  llmChat: 'llm:chat',
+  llmChunk: 'llm:chunk',
+  llmDone: 'llm:done',
+  llmCancel: 'llm:cancel',
   /** 启用一条已保存的自定义模型 */
   activateModel: 'config:use-model',
+  /** 清除本机保存的模型 Key（不动 .env） */
+  clearLlmKey: 'config:clear-llm-key',
   // 窗口控制
   petShow: 'win:pet:show',
   petHide: 'win:pet:hide',
@@ -63,6 +70,36 @@ export interface ClassifyResult {
   baseId: string
   tags: string[]
   confidence: number
+}
+
+/** 一次对话轮次；主进程直接转给 OpenAI 兼容端点的 messages */
+export interface ChatTurn {
+  role: 'system' | 'user' | 'assistant'
+  content: string
+}
+
+/** 失败原因归一后的枚举，渲染层据此给不同提示 */
+export type LlmErrorKind = 'unconfigured' | 'auth' | 'timeout' | 'error'
+
+export interface LlmChunkPayload {
+  requestId: string
+  chunk: string
+}
+
+export interface LlmDonePayload {
+  requestId: string
+  error?: string
+  kind?: LlmErrorKind
+}
+
+/** llm:chat 的返回值：流结束后才 resolve，渲染层不必再单独订阅结束事件 */
+export interface LlmChatResult {
+  ok: boolean
+  /** 用户主动停止：不算错误 */
+  stopped?: boolean
+  demo?: boolean
+  error?: string
+  kind?: LlmErrorKind
 }
 
 /** 主进程返回的窗口展开方向，渲染层据此切换形象对齐 */

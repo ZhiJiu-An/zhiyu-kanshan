@@ -7,10 +7,10 @@
 
 import type { PetState } from '@shared/contracts'
 import { DEFAULT_QUIET_HOURS, type PetQuietHours, type PetReminders } from '@shared/petConfig'
-import { BookOpen, ChartNoAxesCombined, Compass, Home, PawPrint } from 'lucide-react'
+import { BookOpen, ChartNoAxesCombined, Compass, Home, MessageCircle, PawPrint } from 'lucide-react'
 import type { Card } from './data'
 
-export type Page = 'home' | 'discover' | 'library' | 'pet' | 'history' | 'settings'
+export type Page = 'home' | 'discover' | 'chat' | 'library' | 'pet' | 'history' | 'settings'
 
 export interface Store {
   schemaVersion: number
@@ -96,6 +96,7 @@ export function load(): Store {
 export const nav = [
   { id: 'home', label: '今日工作台', icon: Home },
   { id: 'discover', label: '发现与问答', icon: Compass },
+  { id: 'chat', label: '和看山聊天', icon: MessageCircle },
   { id: 'library', label: '我的知识', icon: BookOpen },
   { id: 'pet', label: '看山伙伴', icon: PawPrint },
   { id: 'history', label: '阅读足迹', icon: ChartNoAxesCombined }

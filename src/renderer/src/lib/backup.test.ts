@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 /** 内存假库：只实现 backup.ts 用到的 Dexie 子集。
  *  vi.mock 会被提升到文件顶部，所以用 vi.hoisted 一并提升定义。 */
 const fake = vi.hoisted(() => {
-  type Row = Record<string, unknown>
+  type Row = Record<string, any>
   class FakeTable {
     rows = new Map<string, Row>()
     constructor(private key: string) {}
@@ -28,6 +28,8 @@ const fake = vi.hoisted(() => {
     readingItems: new FakeTable('id'),
     visits: new FakeTable('day'),
     todos: new FakeTable('id'),
+    conversations: new FakeTable('id'),
+    messages: new FakeTable('id'),
     kv: new FakeTable('key'),
     transaction: async (..._args: unknown[]) => {
       const fn = _args[_args.length - 1] as () => Promise<void>
@@ -39,15 +41,29 @@ const fake = vi.hoisted(() => {
 vi.mock('@/db', () => ({ db: fake }))
 
 import type { KnowledgeBaseId } from '@shared/types'
+import type { ChatMessage, Conversation } from '@/db'
 import {
   applyBackup,
   BACKUP_FORMAT,
   BACKUP_VERSION,
+  type BackupPayload,
   backupFileName,
   clearLocalData,
   collectBackup,
   parseBackup
 } from './backup'
+
+/** 构造一份完整 payload：只写关心的表，其余留空 */
+const payload = (p: Partial<BackupPayload> = {}): BackupPayload => ({
+  cards: [],
+  readingItems: [],
+  visits: [],
+  todos: [],
+  conversations: [],
+  messages: [],
+  kv: [],
+  ...p
+})
 
 const card = (id: string, baseId: KnowledgeBaseId = 'tech') => ({
   id,
@@ -88,6 +104,8 @@ beforeEach(async () => {
     fake.readingItems.clear(),
     fake.visits.clear(),
     fake.todos.clear(),
+    fake.conversations.clear(),
+    fake.messages.clear(),
     fake.kv.clear()
   ])
 })
@@ -207,7 +225,7 @@ describe('applyBackup', () => {
     fake.cards.seed([card('local')])
 
     const stats = await applyBackup(
-      { cards: [card('fromBackup')], readingItems: [], visits: [], todos: [], kv: [] },
+      payload({ cards: [card('fromBackup')] }),
       'merge'
     )
 
@@ -220,7 +238,7 @@ describe('applyBackup', () => {
     fake.cards.seed([{ ...card('c1'), note: '旧笔记' }])
 
     await applyBackup(
-      { cards: [{ ...card('c1'), note: '新笔记' }], readingItems: [], visits: [], todos: [], kv: [] },
+      payload({ cards: [{ ...card('c1'), note: '新笔记' }] }),
       'merge'
     )
 
@@ -233,7 +251,7 @@ describe('applyBackup', () => {
     fake.cards.seed([card('local1'), card('local2')])
     fake.readingItems.seed([reading('r-local')])
 
-    await applyBackup({ cards: [card('only')], readingItems: [], visits: [], todos: [], kv: [] }, 'replace')
+    await applyBackup(payload({ cards: [card('only')] }), 'replace')
 
     expect((await fake.cards.toArray()).map((c) => c.id)).toEqual(['only'])
     expect(await fake.readingItems.toArray()).toEqual([])
@@ -246,7 +264,7 @@ describe('applyBackup', () => {
       { key: 'hot', value: { items: [1] }, at: 1 }
     ])
 
-    await applyBackup({ cards: [], readingItems: [], visits: [], todos: [], kv: [] }, 'replace')
+    await applyBackup(payload(), 'replace')
 
     const keys = (await fake.kv.toArray()).map((r) => r.key).sort()
     expect(keys).toContain('legacyCardsMigrated')
@@ -291,7 +309,7 @@ describe('todos 纳入备份', () => {
   it('导出包含 todos', async () => {
     fake.todos.seed([td('t1'), td('t2')])
     const b = await collectBackup({})
-    expect(b.version).toBe(3)
+    expect(b.version).toBe(BACKUP_VERSION)
     expect(b.db.todos).toHaveLength(2)
   })
 
@@ -323,7 +341,7 @@ describe('todos 纳入备份', () => {
   it('替换模式清空原有 todos', async () => {
     fake.todos.seed([td('local')])
     await applyBackup(
-      { cards: [], readingItems: [], visits: [], todos: [td('fromBackup')], kv: [] },
+      payload({ todos: [td('fromBackup')] }),
       'replace'
     )
     expect((await fake.todos.toArray()).map((t) => t.id)).toEqual(['fromBackup'])
@@ -333,6 +351,83 @@ describe('todos 纳入备份', () => {
     fake.todos.seed([td('t1')])
     await clearLocalData()
     expect(await fake.todos.toArray()).toEqual([])
+  })
+})
+
+describe('会话与消息纳入备份', () => {
+  const conv = (id: string): Conversation => ({
+    id,
+    title: `会话 ${id}`,
+    model: 'deepseek-chat',
+    createdAt: 1,
+    updatedAt: 2,
+    messageCount: 2
+  })
+  const msg = (id: string, conversationId: string, status: ChatMessage['status'] = 'done'): ChatMessage => ({
+    id,
+    conversationId,
+    role: 'assistant',
+    content: `内容 ${id}`,
+    createdAt: 1,
+    status
+  })
+
+  it('导出包含会话与消息', async () => {
+    fake.conversations.seed([conv('c1')])
+    fake.messages.seed([msg('m1', 'c1'), msg('m2', 'c1')])
+    const b = await collectBackup({})
+    expect(b.db.conversations).toHaveLength(1)
+    expect(b.db.messages).toHaveLength(2)
+  })
+
+  it('v4 往返保留已中断状态', async () => {
+    const parsed = parseBackup({
+      format: BACKUP_FORMAT,
+      version: 4,
+      db: {
+        cards: [],
+        readingItems: [],
+        visits: [],
+        todos: [],
+        conversations: [conv('c1')],
+        messages: [msg('m1', 'c1', 'stopped')],
+        kv: []
+      }
+    })
+    await applyBackup(parsed.payload, 'merge')
+    const rows = await fake.messages.toArray()
+    expect(rows).toHaveLength(1)
+    expect(rows[0].status).toBe('stopped')
+  })
+
+  it('v3 旧备份没有对话字段时解析为空数组且不报错', () => {
+    const p = parseBackup({
+      format: BACKUP_FORMAT,
+      version: 3,
+      db: { cards: [card('c1')], readingItems: [], visits: [], todos: [], kv: [] }
+    })
+    expect(p.payload.conversations).toEqual([])
+    expect(p.payload.messages).toEqual([])
+    expect(p.payload.cards).toHaveLength(1)
+  })
+
+  it('替换模式清空原有会话与消息', async () => {
+    fake.conversations.seed([conv('local')])
+    fake.messages.seed([msg('m-local', 'local')])
+    await applyBackup(
+      payload({ conversations: [conv('fromBackup')], messages: [msg('m1', 'fromBackup')] }),
+      'replace'
+    )
+    expect((await fake.conversations.toArray()).map((c) => c.id)).toEqual(['fromBackup'])
+    expect((await fake.messages.toArray()).map((m) => m.id)).toEqual(['m1'])
+  })
+
+  it('clearLocalData 清空会话与消息', async () => {
+    fake.conversations.seed([conv('c1')])
+    fake.messages.seed([msg('m1', 'c1')])
+    await clearLocalData()
+    expect(await fake.conversations.toArray()).toEqual([])
+    expect(await fake.messages.toArray()).toEqual([])
   })
 })
 

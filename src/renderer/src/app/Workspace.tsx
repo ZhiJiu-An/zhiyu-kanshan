@@ -30,8 +30,10 @@ import type { Card } from './data'
 import KnowledgeLibrary from './KnowledgeLibrary'
 import HistoryPage from './pages/HistoryPage'
 import HomePage from './pages/HomePage'
+import ChatPage from './pages/ChatPage'
 import PetPage from './pages/PetPage'
 import SettingsPage from './SettingsPage'
+import type { TabId } from './settings/types'
 import {
   defaults,
   load,
@@ -49,6 +51,7 @@ export default function Workspace() {
   const [toolbox, setToolbox] = useState(false)
   const [s, setS] = useState<Store>(load)
   const [page, setPage] = useState<Page>('home')
+  const [settingsTab, setSettingsTab] = useState<TabId | undefined>(undefined)
   const [toast, setToast] = useState('')
   const [query, setQuery] = useState('')
   const [search, setSearch] = useState({ q: '', n: 0 })
@@ -138,6 +141,15 @@ export default function Workspace() {
   const patch = (p: Partial<Store>) => setS((v) => ({ ...v, ...p }))
   const go = (p: Page) => {
     setPage(p)
+    setMobile(false)
+    setQuery('')
+    // 从侧边栏进设置时回到默认标签，避免上次的跳转目标残留
+    if (p === 'settings') setSettingsTab(undefined)
+  }
+  /** 聊天页的配置引导：直接落到设置页的模型标签 */
+  const openModelSettings = () => {
+    setSettingsTab('model')
+    setPage('settings')
     setMobile(false)
     setQuery('')
   }
@@ -397,12 +409,14 @@ export default function Workspace() {
           {page === 'discover' && (
             <DiscoverPage notify={notify} initialSearch={search} focusTarget={focusTarget} />
           )}
+          {page === 'chat' && <ChatPage notify={notify} onConfigure={openModelSettings} />}
           {page === 'settings' && (
             <SettingsPage
               s={s}
               patch={patch}
               notify={notify}
               snapshot={s}
+              initialTab={settingsTab}
               onImport={(v) => {
                 if (v && typeof v === 'object') setS(migrate(v as Partial<Store>))
                 reloadAll()

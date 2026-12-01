@@ -23,6 +23,7 @@ interface Props {
   onModelForm: (v: ModelForm | null) => void
   onPickPreset: (p: Exclude<Provider, 'custom'>) => void
   onSave: () => void
+  onClearKey: () => void
   onTest: () => void
   onSaveModel: () => void
   onActivateModel: (id: string) => void
@@ -46,6 +47,7 @@ export function ModelSettingsPanel({
   onModelForm,
   onPickPreset,
   onSave,
+  onClearKey,
   onTest,
   onSaveModel,
   onActivateModel,
@@ -57,7 +59,7 @@ export function ModelSettingsPanel({
         <h2>模型配置</h2>
         <p>
           任何 OpenAI 兼容端点都行，包括本机 Ollama。不占知乎直答额度；不配就退回关键词规则。Key
-          保存时写回项目根 .env。
+          用系统钥匙串加密保存在本机；.env 里的同名变量优先，点「清除 Key」会连它一起停用。
         </p>
       </div>
       <div className="setting-row">
@@ -110,7 +112,7 @@ export function ModelSettingsPanel({
               ? '已配置，留空则继续沿用'
               : provider === 'ollama'
                 ? '本地可留空'
-                : '保存后写入 .env（LLM_API_KEY）'}
+                : '保存后加密存在本机，不写 .env'}
           </small>
         </span>
         <input
@@ -121,18 +123,26 @@ export function ModelSettingsPanel({
         />
       </label>
       <div className="button-row settings-actions">
-        <button className="button primary" onClick={onSave}>
+        <button type="button" className="button primary" onClick={onSave}>
           保存配置
         </button>
-        <button className="button" onClick={onTest} disabled={testing}>
+        <button type="button" className="button" onClick={onTest} disabled={testing}>
           {testing ? '连接中…' : '测试连接'}
+        </button>
+        <button
+          type="button"
+          className="text-button danger"
+          onClick={onClearKey}
+          disabled={!cfg?.hasLlmKey}
+        >
+          清除 Key
         </button>
       </div>
       {testMsg && <p className="fine-print">{testMsg}</p>}
 
       <h3 className="settings-subhead">我的模型</h3>
       <p className="settings-note">
-        可以保存多条自定义端点，随时切换；每条 Key 会写回 .env（LLM_KEY_&lt;ID&gt;），config.json 不保存密钥。
+        可以保存多条自定义端点，随时切换；每条 Key 单独加密保存，也可用 LLM_KEY_&lt;ID&gt; 环境变量覆盖。
       </p>
       <div className="model-list">
         {models.length === 0 && <p className="settings-note">还没有保存的模型。</p>}

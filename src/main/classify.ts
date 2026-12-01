@@ -6,8 +6,7 @@
 import type { ClassifyResult } from '@shared/contracts'
 import { extractTags, KEYWORDS } from '@shared/topics'
 import { KNOWLEDGE_BASES } from '@shared/types'
-import { loadConfig } from './config'
-import { resolveLlmKey } from './secrets'
+import { chatOnce } from './llm'
 
 export function ruleClassify(title: string, text: string): ClassifyResult {
   const haystack = `${title} ${text}`.toLowerCase()
@@ -39,45 +38,29 @@ function pickJson(s: string): string {
 }
 
 export async function classify(title: string, text: string): Promise<ClassifyResult> {
-  const { llm, customModels } = loadConfig()
-  const apiKey = resolveLlmKey(llm, customModels)
-  if (!llm.baseUrl || !llm.model) return ruleClassify(title, text)
-  if (llm.provider !== 'ollama' && !apiKey) return ruleClassify(title, text)
-
   const baseList = KNOWLEDGE_BASES.map((b) => `${b.id}=${b.name}`).join('，')
 
   try {
-    const res = await fetch(`${llm.baseUrl.replace(/\/+$/, '')}/chat/completions`, {
-      method: 'POST',
-      headers: {
-        'content-type': 'application/json',
-        ...(apiKey ? { authorization: `Bearer ${apiKey}` } : {})
-      },
-      body: JSON.stringify({
-        model: llm.model,
-        temperature: 0.2,
-        ...(llm.provider === 'ollama' ? {} : { response_format: { type: 'json_object' } }),
-        messages: [
-          {
-            role: 'system',
-            content:
-              '你是知识分类器。只输出 JSON：{"baseId":"...","tags":["..."],"confidence":0到1}。' +
-              `可选 baseId：${baseList}。拿不准就输出 inbox，confidence 给低分。tags 3-5 个中文短词。`
-          },
-          { role: 'user', content: `标题：${title}\n\n正文：${text.slice(0, 1200)}` }
-        ]
-      }),
-      signal: AbortSignal.timeout(llm.provider === 'ollama' ? 30000 : 10000)
-    })
-    if (!res.ok) throw new Error(String(res.status))
-    const json = (await res.json()) as { choices: { message: { content: string } }[] }
-    const parsed = JSON.parse(pickJson(json.choices[0].message.content)) as ClassifyResult
+    const out = await chatOnce(
+      [
+        {
+          role: 'system',
+          content:
+            '你是知识分类器。只输出 JSON：{"baseId":"...","tags":["..."],"confidence":0到1}。' +
+            `可选 baseId：${baseList}。拿不准就输出 inbox，confidence 给低分。tags 3-5 个中文短词。`
+        },
+        { role: 'user', content: `标题：${title}\n\n正文：${text.slice(0, 1200)}` }
+      ],
+      { temperature: 0.2, json: true }
+    )
+    const parsed = JSON.parse(pickJson(out)) as ClassifyResult
     if (!Array.isArray(parsed.tags)) parsed.tags = []
     if (typeof parsed.confidence !== 'number') parsed.confidence = 0.6
     if (parsed.confidence < 0.5) parsed.baseId = 'inbox'
     if (!KNOWLEDGE_BASES.some((b) => b.id === parsed.baseId)) parsed.baseId = 'inbox'
     return parsed
   } catch {
+    // 没配 Key、超时、返回坏 JSON 一律退回关键词规则，绝不阻塞收卡
     return ruleClassify(title, text)
   }
 }

@@ -9,9 +9,20 @@ import { classify } from './classify'
 import { loadConfig, saveConfig } from './config'
 import { fixtureAnswer, fixtureFavorites, fixtureGlobal, fixtureHot, fixtureSearch } from './fixtures'
 import { openExternalSafe } from './links'
+import { chatStream, LlmError } from './llm'
 import { log } from './logger'
-import { AnswerArgs, ClassifyArgs, ConfigPatch, HotArgs, SearchArgs } from './schemas'
 import {
+  AnswerArgs,
+  ClassifyArgs,
+  ConfigPatch,
+  HotArgs,
+  LlmCancelArgs,
+  LlmChatArgs,
+  SearchArgs
+} from './schemas'
+import {
+  clearLlmApiKey,
+  envLlmKey,
   hasLlmApiKey,
   hasZhihuSecret,
   modelApiKey,
@@ -35,11 +46,14 @@ import {
 import { answerStream, runJson, searchGlobal, searchZhihu } from './zhihu-cli'
 
 const DEMO_HINT = '【演示模式】使用本地快照，未调用真实接口'
+const CHAT_DEMO = `${DEMO_HINT}\n\n我现在只能本地示例回答。在设置里配置模型后，这里会换成模型逐字返回的内容。`
 /** 热榜 30 分钟一刷；多个窗口共享同一份缓存，30 分钟内只打一次上游 */
 const HOT_TTL = 30 * 60_000
 
 export function registerIpc(): void {
   const hotCache = createTtlCache<HotItem[]>(HOT_TTL)
+  /** 正在生成的聊天请求：llm:cancel 按 requestId 取出来中止 */
+  const llmStreams = new Map<string, AbortController>()
   /**
    * 热榜：真实接口优先，失败（额度用尽 / 未授权 / 断网）时用本地快照兜底，
    * 保证界面永远有内容可看，同时把真实原因带回渲染层。
@@ -119,6 +133,56 @@ export function registerIpc(): void {
   ipcMain.handle(ipc.classify, async (_e, raw) => {
     const { title, text } = ClassifyArgs.parse(raw)
     return classify(title, text)
+  })
+
+  /**
+   * 聊天：流式回推。密钥只在主进程，渲染层按 requestId 收增量。
+   * 返回值在流结束后才 resolve，错误原因一并带回去。
+   */
+  ipcMain.handle(ipc.llmChat, async (event, raw) => {
+    const { requestId, messages } = LlmChatArgs.parse(raw)
+    const wc = event.sender
+    const send = (channel: string, payload: unknown) => {
+      if (!wc.isDestroyed()) wc.send(channel, payload)
+    }
+
+    if (loadConfig().demoMode) {
+      for (const piece of chunk(CHAT_DEMO, 8)) {
+        send(ipc.llmChunk, { requestId, chunk: piece })
+        await sleep(12)
+      }
+      send(ipc.llmDone, { requestId })
+      return { ok: true, demo: true }
+    }
+
+    const ctrl = new AbortController()
+    llmStreams.set(requestId, ctrl)
+    try {
+      for await (const piece of chatStream(messages, { signal: ctrl.signal })) {
+        send(ipc.llmChunk, { requestId, chunk: piece })
+      }
+      send(ipc.llmDone, { requestId })
+      return { ok: true }
+    } catch (err) {
+      // 用户点了停止：内容保留，不当作错误
+      if (ctrl.signal.aborted) {
+        send(ipc.llmDone, { requestId })
+        return { ok: true, stopped: true }
+      }
+      const kind = err instanceof LlmError ? err.kind : 'error'
+      const message = err instanceof Error ? err.message : String(err)
+      send(ipc.llmDone, { requestId, error: message, kind })
+      return { ok: false, error: message, kind }
+    } finally {
+      llmStreams.delete(requestId)
+    }
+  })
+
+  ipcMain.handle(ipc.llmCancel, (_e, raw) => {
+    const { requestId } = LlmCancelArgs.parse(raw)
+    llmStreams.get(requestId)?.abort()
+    llmStreams.delete(requestId)
+    return true
   })
 
   /** 直答：流式回推。额度有限（100 次/天），调用前由渲染层做额度守卫。 */
@@ -244,11 +308,16 @@ export function registerIpc(): void {
     // 密钥只在主进程写回 .env；config.json 只留端点与偏好
     if (patch.accessSecret?.trim()) setZhihuSecret(patch.accessSecret.trim())
     if (patch.llm?.apiKey?.trim()) setLlmApiKey(patch.llm.apiKey.trim())
+    const removedModelIds = patch.customModels
+      ? loadConfig().customModels.filter((m) => !patch.customModels?.some((x) => x.id === m.id))
+      : []
     if (patch.customModels) {
       for (const m of patch.customModels) {
         if (m.apiKey?.trim()) setModelApiKey(m.id, m.apiKey.trim())
       }
     }
+    // 删掉自定义模型时把它的 Key 一起清掉，不留无主的密文
+    for (const m of removedModelIds) setModelApiKey(m.id, '')
 
     saveConfig({
       demoMode: patch.demoMode,
@@ -269,6 +338,13 @@ export function registerIpc(): void {
     })
     broadcastPetConfig()
     return true
+  })
+
+  /** 清除本机保存的模型 Key；.env 里的变量不归应用管，只把结果告诉渲染层 */
+  ipcMain.handle(ipc.clearLlmKey, () => {
+    clearLlmApiKey()
+    const provider = loadConfig().llm.provider
+    return { ok: true, env: Boolean(envLlmKey(provider)) }
   })
 
   /** 切换一条已保存的自定义模型（密钥统一来自 .env） */

@@ -10,11 +10,11 @@
  */
 
 import type { KnowledgeCard, ReadingItem, TodoItem } from '@shared/types'
-import type { VisitRow } from '@/db'
-import { db } from '@/db'
+import { type ChatMessage, type Conversation, type VisitRow, db } from '@/db'
 
 export const BACKUP_FORMAT = 'kanshan-backup'
-export const BACKUP_VERSION = 3
+/** v4：会话与消息纳入备份 */
+export const BACKUP_VERSION = 4
 
 export type KvRow = { key: string; value: unknown; at: number }
 
@@ -48,6 +48,8 @@ export interface BackupPayload {
   readingItems: ReadingItem[]
   visits: VisitRow[]
   todos: TodoItem[]
+  conversations: Conversation[]
+  messages: ChatMessage[]
   kv: KvRow[]
 }
 
@@ -69,6 +71,8 @@ export interface ImportStats {
   readingItems: number
   visits: number
   todos: number
+  conversations: number
+  messages: number
   kv: number
 }
 
@@ -110,11 +114,13 @@ function sanitizeKv(rows: unknown[]): KvRow[] {
 
 /** 从当前库收集全量数据 */
 export async function collectBackup(prefs: unknown): Promise<BackupFile> {
-  const [cards, readingItems, visits, todos, kv] = await Promise.all([
+  const [cards, readingItems, visits, todos, conversations, messages, kv] = await Promise.all([
     db.cards.toArray(),
     db.readingItems.toArray(),
     db.visits.toArray(),
     db.todos.toArray(),
+    db.conversations.toArray(),
+    db.messages.toArray(),
     db.kv.toArray()
   ])
   return {
@@ -122,7 +128,7 @@ export async function collectBackup(prefs: unknown): Promise<BackupFile> {
     version: BACKUP_VERSION,
     exportedAt: Date.now(),
     prefs,
-    db: { cards, readingItems, visits, todos, kv: sanitizeKv(kv) }
+    db: { cards, readingItems, visits, todos, conversations, messages, kv: sanitizeKv(kv) }
   }
 }
 
@@ -142,7 +148,15 @@ export function parseBackup(raw: unknown): ParsedBackup {
       version: 1,
       exportedAt: 0,
       prefs: raw,
-      payload: { cards: [], readingItems: [], visits: [], todos: [], kv: [] },
+      payload: {
+        cards: [],
+        readingItems: [],
+        visits: [],
+        todos: [],
+        conversations: [],
+        messages: [],
+        kv: []
+      },
       legacy: true
     }
   }
@@ -163,6 +177,9 @@ export function parseBackup(raw: unknown): ParsedBackup {
       visits: keyedRows<VisitRow>(asArray(body.visits), 'day'),
       // v2 备份没有 todos，解析为空数组而不是报错
       todos: keyedRows<TodoItem>(asArray(body.todos), 'id'),
+      // v3 及更早的备份没有会话，同样按空数组处理
+      conversations: keyedRows<Conversation>(asArray(body.conversations), 'id'),
+      messages: keyedRows<ChatMessage>(asArray(body.messages), 'id'),
       kv: sanitizeKv(asArray(body.kv))
     },
     legacy: false
@@ -174,23 +191,38 @@ export function parseBackup(raw: unknown): ParsedBackup {
  * 中途失败会整体回滚，不会留下半张库。
  */
 export async function applyBackup(p: BackupPayload, mode: ImportMode): Promise<ImportStats> {
-  await db.transaction('rw', db.cards, db.readingItems, db.visits, db.todos, db.kv, async () => {
-    if (mode === 'replace') {
-      await Promise.all([db.cards.clear(), db.readingItems.clear(), db.visits.clear(), db.todos.clear()])
-      // kv 只清备份覆盖的那几个键：迁移标记和本机缓存必须留在原地
-      await Promise.all(BACKUP_KV_KEYS.map((k) => db.kv.delete(k)))
+  await db.transaction(
+    'rw',
+    [db.cards, db.readingItems, db.visits, db.todos, db.conversations, db.messages, db.kv],
+    async () => {
+      if (mode === 'replace') {
+        await Promise.all([
+          db.cards.clear(),
+          db.readingItems.clear(),
+          db.visits.clear(),
+          db.todos.clear(),
+          db.conversations.clear(),
+          db.messages.clear()
+        ])
+        // kv 只清备份覆盖的那几个键：迁移标记和本机缓存必须留在原地
+        await Promise.all(BACKUP_KV_KEYS.map((k) => db.kv.delete(k)))
+      }
+      if (p.cards.length) await db.cards.bulkPut(p.cards)
+      if (p.readingItems.length) await db.readingItems.bulkPut(p.readingItems)
+      if (p.visits.length) await db.visits.bulkPut(p.visits)
+      if (p.todos.length) await db.todos.bulkPut(p.todos)
+      if (p.conversations.length) await db.conversations.bulkPut(p.conversations)
+      if (p.messages.length) await db.messages.bulkPut(p.messages)
+      if (p.kv.length) await db.kv.bulkPut(p.kv)
     }
-    if (p.cards.length) await db.cards.bulkPut(p.cards)
-    if (p.readingItems.length) await db.readingItems.bulkPut(p.readingItems)
-    if (p.visits.length) await db.visits.bulkPut(p.visits)
-    if (p.todos.length) await db.todos.bulkPut(p.todos)
-    if (p.kv.length) await db.kv.bulkPut(p.kv)
-  })
+  )
   return {
     cards: p.cards.length,
     readingItems: p.readingItems.length,
     visits: p.visits.length,
     todos: p.todos.length,
+    conversations: p.conversations.length,
+    messages: p.messages.length,
     kv: p.kv.length
   }
 }
@@ -200,10 +232,21 @@ export async function applyBackup(p: BackupPayload, mode: ImportMode): Promise<I
  * kv 同样只清白名单内的键，保留迁移标记，避免重置后又触发一次旧数据迁移。
  */
 export async function clearLocalData(): Promise<void> {
-  await db.transaction('rw', db.cards, db.readingItems, db.visits, db.todos, db.kv, async () => {
-    await Promise.all([db.cards.clear(), db.readingItems.clear(), db.visits.clear(), db.todos.clear()])
-    await Promise.all(BACKUP_KV_KEYS.map((k) => db.kv.delete(k)))
-  })
+  await db.transaction(
+    'rw',
+    [db.cards, db.readingItems, db.visits, db.todos, db.conversations, db.messages, db.kv],
+    async () => {
+      await Promise.all([
+        db.cards.clear(),
+        db.readingItems.clear(),
+        db.visits.clear(),
+        db.todos.clear(),
+        db.conversations.clear(),
+        db.messages.clear()
+      ])
+      await Promise.all(BACKUP_KV_KEYS.map((k) => db.kv.delete(k)))
+    }
+  )
 }
 
 /** 导出文件名：带日期便于用户区分多份备份 */

@@ -1,5 +1,5 @@
 import { spawn } from 'node:child_process'
-import type { ServerResponse } from 'node:http'
+import type { IncomingMessage, ServerResponse } from 'node:http'
 import { join, resolve } from 'node:path'
 import tailwindcss from '@tailwindcss/vite'
 import react from '@vitejs/plugin-react'
@@ -164,6 +164,114 @@ function streamAnswer(query: string, model: string, res: ServerResponse) {
   })
 }
 
+/** 浏览器预览的模型端点：与主进程共用同一份 .env，Key 只停在 dev server 进程里 */
+const LLM_PRESETS: Record<string, { baseUrl: string; model: string }> = {
+  deepseek: { baseUrl: 'https://api.deepseek.com/v1', model: 'deepseek-chat' },
+  dashscope: { baseUrl: 'https://dashscope.aliyuncs.com/compatible-mode/v1', model: 'qwen-plus' },
+  openai: { baseUrl: 'https://api.openai.com/v1', model: 'gpt-4o-mini' },
+  ollama: { baseUrl: 'http://localhost:11434/v1', model: 'qwen2.5:7b' }
+}
+
+const PROVIDER_KEY_ENV: Record<string, string> = {
+  deepseek: 'DEEPSEEK_API_KEY',
+  dashscope: 'DASHSCOPE_API_KEY',
+  openai: 'OPENAI_API_KEY'
+}
+
+function llmTarget() {
+  const provider = process.env.LLM_PROVIDER?.trim() || 'deepseek'
+  const preset = LLM_PRESETS[provider] ?? LLM_PRESETS.deepseek
+  const baseUrl = (process.env.LLM_BASE_URL?.trim() || preset.baseUrl).replace(/\/+$/, '')
+  const model = process.env.LLM_MODEL?.trim() || preset.model
+  const keyEnv = PROVIDER_KEY_ENV[provider]
+  const apiKey = process.env.LLM_API_KEY?.trim() || (keyEnv ? process.env[keyEnv]?.trim() : '') || ''
+  return { provider, baseUrl, model, apiKey }
+}
+
+function readJson(req: IncomingMessage): Promise<{ messages?: unknown }> {
+  return new Promise((resolvePromise, rejectPromise) => {
+    let raw = ''
+    req.on('data', (d: Buffer) => {
+      raw += d.toString('utf-8')
+      if (raw.length > 2_000_000) rejectPromise(new Error('请求体过大'))
+    })
+    req.on('error', rejectPromise)
+    req.on('end', () => {
+      try {
+        resolvePromise(JSON.parse(raw || '{}') as { messages?: unknown })
+      } catch {
+        rejectPromise(new Error('请求体不是合法 JSON'))
+      }
+    })
+  })
+}
+
+/** 聊天中转：把浏览器的 messages 转发给模型端点，SSE 原样透传 */
+async function streamLlm(body: { messages?: unknown }, res: ServerResponse) {
+  const target = llmTarget()
+  const fail = (status: number, message: string) => {
+    res.statusCode = status
+    res.setHeader('Content-Type', 'application/json; charset=utf-8')
+    res.end(JSON.stringify({ error: message }))
+  }
+
+  if (target.provider !== 'ollama' && !target.apiKey) {
+    fail(500, '没找到模型 Key，请在项目根 .env 设置 LLM_API_KEY 或对应厂商的 Key')
+    return
+  }
+  if (!Array.isArray(body.messages) || body.messages.length === 0) {
+    fail(400, '缺少 messages')
+    return
+  }
+
+  let upstream: Response
+  try {
+    upstream = await fetch(`${target.baseUrl}/chat/completions`, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        ...(target.apiKey ? { authorization: `Bearer ${target.apiKey}` } : {})
+      },
+      body: JSON.stringify({
+        model: target.model,
+        temperature: 0.7,
+        stream: true,
+        messages: body.messages
+      })
+    })
+  } catch (e) {
+    fail(502, `连不上模型端点：${e instanceof Error ? e.message : String(e)}`)
+    return
+  }
+
+  if (!upstream.ok || !upstream.body) {
+    const text = await upstream.text().catch(() => '')
+    fail(502, `模型接口返回 HTTP ${upstream.status}${text ? `：${text.slice(0, 200)}` : ''}`)
+    return
+  }
+
+  res.writeHead(200, {
+    'Content-Type': 'text/event-stream; charset=utf-8',
+    'Cache-Control': 'no-cache',
+    'X-Accel-Buffering': 'no'
+  })
+  const reader = upstream.body.getReader()
+  // 浏览器取消或关页面时不再继续读上游
+  res.on('close', () => {
+    void reader.cancel().catch(() => {})
+  })
+  try {
+    for (;;) {
+      const { done, value } = await reader.read()
+      if (done) break
+      res.write(Buffer.from(value))
+    }
+  } catch (e) {
+    res.write(`data: ${JSON.stringify({ error: { message: String(e) } })}\n\n`)
+  }
+  res.end()
+}
+
 /** 仅 dev 生效：把浏览器的 window.api 请求转给真实的 zhihu-cli */
 function devApi(): Plugin {
   return {
@@ -187,6 +295,20 @@ function devApi(): Plugin {
         // 直答是流式响应，单独处理
         if (route === 'answer') {
           streamAnswer(q.get('query') ?? '', q.get('model') || 'zhida-fast-1p5', res)
+          return
+        }
+
+        // 聊天：POST 进来，SSE 原样透传回浏览器；Key 只在 dev server 里
+        if (route === 'llm') {
+          if (req.method !== 'POST') {
+            reply(405, { error: '聊天接口只接受 POST' })
+            return
+          }
+          void readJson(req)
+            .then((body) => streamLlm(body, res))
+            .catch((e: unknown) =>
+              reply(400, { error: e instanceof Error ? e.message : '请求体不是合法 JSON' })
+            )
           return
         }
 

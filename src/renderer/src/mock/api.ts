@@ -7,6 +7,7 @@
  * 热榜 / 搜索 / 额度 / 直答 都由 vite 中间件转给真实 zhihu-cli；
  * 归类、设置没有对应的浏览器侧实现，保持本地模拟。
  */
+import type { ChatTurn, LlmChatResult } from '@shared/contracts'
 import type { KnowledgeCard, QuotaItem } from '@shared/types'
 
 type ChunkHandler = (p: { requestId: string; chunk: string }) => void
@@ -15,6 +16,8 @@ type DoneHandler = (p: { requestId: string; error?: string }) => void
 const chunkHandlers = new Set<ChunkHandler>()
 const doneHandlers = new Set<DoneHandler>()
 const focusHandlers = new Set<(url: string) => void>()
+/** 预览里的模型请求：停止时按 requestId 中止 fetch */
+const llmAborts = new Map<string, AbortController>()
 
 function emit(handlers: Set<(p: never) => void>, payload: unknown) {
   for (const h of handlers) (h as (p: unknown) => void)(payload)
@@ -48,7 +51,8 @@ const store = {
   config: {
     demoMode: false,
     hasSecret: true,
-    hasLlmKey: false,
+    // 预览的 Key 由 dev server 从 .env 读取并注入，浏览器侧不接触明文
+    hasLlmKey: true,
     pet: { feed: true, energy: true },
     llm: { provider: 'deepseek', baseUrl: 'https://api.deepseek.com', model: 'deepseek-chat' }
   }
@@ -139,6 +143,83 @@ export function installMockApi() {
       return guessBase(title)
     },
 
+    /** 聊天：走 dev server 的 /__api/llm 中转，按 SSE 增量回推，形状与桌面端一致 */
+    llmChat: (requestId: string, messages: ChatTurn[]): Promise<LlmChatResult> => {
+      const ctrl = new AbortController()
+      llmAborts.set(requestId, ctrl)
+      return (async (): Promise<LlmChatResult> => {
+        try {
+          if (!/^https?:$/.test(location.protocol)) {
+            throw new Error('浏览器预览需要 dev server：请用 npm run dev:ui')
+          }
+          const res = await fetch('/__api/llm', {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ messages }),
+            signal: ctrl.signal
+          })
+          if (!res.ok) {
+            const text = await res.text()
+            let msg = text
+            try {
+              msg = (JSON.parse(text) as { error?: string }).error ?? text
+            } catch {
+              /* 非 JSON 错误原样展示 */
+            }
+            const kind = res.status === 401 || res.status === 403 ? 'auth' : 'error'
+            return { ok: false, error: msg, kind }
+          }
+          if (!res.body) throw new Error('浏览器不支持流式响应')
+          const reader = res.body.getReader()
+          const decoder = new TextDecoder()
+          let buffer = ''
+          for (;;) {
+            const { done: finished, value } = await reader.read()
+            if (finished) break
+            buffer += decoder.decode(value, { stream: true })
+            const lines = buffer.split(/\r?\n/)
+            buffer = lines.pop() ?? ''
+            for (const line of lines) {
+              const text = line.trim()
+              if (!text.startsWith('data:')) continue
+              const data = text.slice(5).trim()
+              if (!data || data === '[DONE]') continue
+              try {
+                const json = JSON.parse(data) as { choices?: { delta?: { content?: string } }[] }
+                const piece = json.choices?.[0]?.delta?.content
+                if (piece) emit(chunkHandlers as never, { requestId, chunk: piece })
+              } catch {
+                /* 网关日志等非 JSON 行忽略 */
+              }
+            }
+          }
+          return { ok: true }
+        } catch (e) {
+          if (ctrl.signal.aborted) return { ok: true, stopped: true }
+          return { ok: false, error: e instanceof Error ? e.message : String(e), kind: 'error' }
+        } finally {
+          llmAborts.delete(requestId)
+        }
+      })()
+    },
+    llmCancel: async (requestId: string) => {
+      llmAborts.get(requestId)?.abort()
+      llmAborts.delete(requestId)
+      return true
+    },
+    onLlmChunk: (cb: ChunkHandler) => {
+      chunkHandlers.add(cb)
+      return () => {
+        chunkHandlers.delete(cb)
+      }
+    },
+    onLlmDone: (cb: DoneHandler) => {
+      doneHandlers.add(cb)
+      return () => {
+        doneHandlers.delete(cb)
+      }
+    },
+
     onPetState: () => () => {},
     setPetState: async () => {},
     notifySaved: async () => {},
@@ -182,6 +263,10 @@ export function installMockApi() {
       if (!m) return false
       Object.assign(store.config, { llm: { provider: 'custom', baseUrl: m.baseUrl, model: m.model } })
       return true
+    },
+    clearLlmKey: async () => {
+      store.config.hasLlmKey = false
+      return { ok: true, env: false }
     },
     onConfigChanged: () => () => {},
     petVisible: async () => true,

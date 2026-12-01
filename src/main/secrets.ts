@@ -81,8 +81,20 @@ export function hasZhihuSecret(): boolean {
  * 通用模型 Key：优先环境变量（LLM_API_KEY，其次厂商变量），
  * 再回退到设置页保存并加密的本地 Key。
  */
+export function envLlmKey(provider: LlmProvider | string): string {
+  return env('LLM_API_KEY') || env(PROVIDER_ENV[provider as LlmProvider] ?? '')
+}
+
+/**
+ * 「清除 Key」后 envKeyDisabled 为真：环境变量也一并停用。
+ * 否则用户会发现清完还能聊天——Key 其实来自 .env。
+ */
+function envDisabled(): boolean {
+  return loadConfig().llm.envKeyDisabled === true
+}
+
 export function llmApiKey(provider: LlmProvider | string): string {
-  const fromEnv = env('LLM_API_KEY') || env(PROVIDER_ENV[provider as LlmProvider] ?? '')
+  const fromEnv = envDisabled() ? '' : envLlmKey(provider)
   return fromEnv || memory.llm || storedLlm()
 }
 
@@ -92,7 +104,7 @@ export function hasLlmApiKey(provider: LlmProvider | string): boolean {
 
 export function modelApiKey(id: string): string {
   const local = memory.models[id] || decrypt(loadConfig().secrets?.models?.[id])
-  return env(modelEnvName(id)) || local
+  return (envDisabled() ? '' : env(modelEnvName(id))) || local
 }
 
 interface LlmLike {
@@ -125,12 +137,27 @@ export function setZhihuSecret(value: string): void {
 
 export function setLlmApiKey(value: string): void {
   memory.llm = value
-  const blob = encrypt(value)
-  if (blob) saveConfig({ secrets: { llm: blob } })
+  // 重新填写 Key 就恢复读取（包括 .env）
+  if (value) saveConfig({ llm: { envKeyDisabled: false }, secrets: { llm: encrypt(value) } })
+}
+
+/**
+ * 清除模型 Key：本机保存的、.env / 系统环境变量里的都停用。
+ * 不清空 .env 文件本身（那是用户的文件），而是记一个停用标记；重新保存 Key 后恢复。
+ */
+export function clearLlmApiKey(): void {
+  memory.llm = ''
+  const cfg = loadConfig()
+  saveConfig({ llm: { envKeyDisabled: true }, secrets: { llm: '' } })
+  // 自定义模型各自的 Key 也一起清掉，避免清了主 Key 还能用模型 Key 聊天
+  for (const m of cfg.customModels) setModelApiKey(m.id, '')
 }
 
 export function setModelApiKey(id: string, value: string): void {
   memory.models[id] = value
-  const blob = encrypt(value)
-  if (blob) saveConfig({ secrets: { models: { [id]: blob } } })
+  // 空串表示删除：saveConfig 落盘时会把空值清掉
+  saveConfig({
+    llm: value ? { envKeyDisabled: false } : undefined,
+    secrets: { models: { [id]: encrypt(value) } }
+  })
 }

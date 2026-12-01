@@ -15,6 +15,29 @@ export interface VisitRow {
   at: number
 }
 
+/** 一次聊天会话 */
+export interface Conversation {
+  id: string
+  title: string
+  /** 创建该会话时使用的模型，便于回溯 */
+  model: string
+  createdAt: number
+  updatedAt: number
+  messageCount: number
+}
+
+/** 一条消息；助手消息带生成状态，用户消息恒为 done */
+export interface ChatMessage {
+  id: string
+  conversationId: string
+  role: 'user' | 'assistant'
+  content: string
+  createdAt: number
+  status: 'pending' | 'streaming' | 'done' | 'stopped' | 'failed'
+  /** 失败原因归一后的枚举 */
+  error?: 'unconfigured' | 'auth' | 'timeout' | 'error'
+}
+
 export class ZhiYuDB extends Dexie {
   cards!: Table<KnowledgeCard, string>
   quota!: Table<QuotaItem & { date: string }, string>
@@ -23,6 +46,8 @@ export class ZhiYuDB extends Dexie {
   readingItems!: Table<ReadingItem, string>
   visits!: Table<VisitRow, string>
   todos!: Table<TodoItem, string>
+  conversations!: Table<Conversation, string>
+  messages!: Table<ChatMessage, string>
 
   constructor() {
     super('kanshan-zhiyu')
@@ -58,6 +83,18 @@ export class ZhiYuDB extends Dexie {
       readingItems: 'id, url, addedAt, readAt',
       visits: 'day',
       todos: 'id, day, remindAt'
+    })
+    // v5 只新增会话与消息表，v1–v4 表结构保持不变
+    this.version(5).stores({
+      cards: 'id, baseId, createdAt, *tags',
+      quota: 'APIID, date',
+      audit: '++id, at, action',
+      kv: 'key',
+      readingItems: 'id, url, addedAt, readAt',
+      visits: 'day',
+      todos: 'id, day, remindAt',
+      conversations: 'id, updatedAt',
+      messages: 'id, conversationId, createdAt'
     })
   }
 }

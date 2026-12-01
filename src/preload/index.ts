@@ -1,5 +1,12 @@
 import { contextBridge, ipcRenderer } from 'electron'
-import { type HotResponse, ipc } from '../shared/contracts'
+import {
+  type ChatTurn,
+  type HotResponse,
+  ipc,
+  type LlmChatResult,
+  type LlmChunkPayload,
+  type LlmDonePayload
+} from '../shared/contracts'
 
 const api = {
   hot: (limit: number): Promise<HotResponse> => ipcRenderer.invoke(ipc.hot, { limit }),
@@ -8,6 +15,25 @@ const api = {
   favorites: (limit: number) => ipcRenderer.invoke(ipc.favorites, limit),
   quota: () => ipcRenderer.invoke(ipc.quota),
   classify: (title: string, text: string) => ipcRenderer.invoke(ipc.classify, { title, text }),
+
+  /** 聊天：requestId 由渲染层生成，停止时用它取消；流结束后 resolve */
+  llmChat: (requestId: string, messages: ChatTurn[]): Promise<LlmChatResult> =>
+    ipcRenderer.invoke(ipc.llmChat, { requestId, messages }),
+  llmCancel: (requestId: string) => ipcRenderer.invoke(ipc.llmCancel, { requestId }),
+  onLlmChunk: (cb: (p: LlmChunkPayload) => void) => {
+    const h = (_e: unknown, p: LlmChunkPayload) => cb(p)
+    ipcRenderer.on(ipc.llmChunk, h)
+    return () => {
+      ipcRenderer.removeListener(ipc.llmChunk, h)
+    }
+  },
+  onLlmDone: (cb: (p: LlmDonePayload) => void) => {
+    const h = (_e: unknown, p: LlmDonePayload) => cb(p)
+    ipcRenderer.on(ipc.llmDone, h)
+    return () => {
+      ipcRenderer.removeListener(ipc.llmDone, h)
+    }
+  },
 
   answer: (query: string, model: string) => {
     const requestId = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`
@@ -136,6 +162,9 @@ const api = {
   }) => ipcRenderer.invoke('config:set', patch),
   /** 切换已保存的自定义模型（密钥统一来自 .env） */
   activateModel: (id: string) => ipcRenderer.invoke(ipc.activateModel, { id }),
+  /** 清除本机保存的模型 Key；env 为 true 说明 .env 里仍有一份 */
+  clearLlmKey: (): Promise<{ ok: boolean; env: boolean }> =>
+    ipcRenderer.invoke(ipc.clearLlmKey),
   testLlm: (patch?: { llm?: { provider?: string; baseUrl?: string; model?: string; apiKey?: string } }) =>
     ipcRenderer.invoke(ipc.llmTest, patch ?? {}),
   /** 渲染层未捕获异常上报，主进程写入日志文件 */

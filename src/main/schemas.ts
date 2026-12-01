@@ -23,6 +23,21 @@ export const ClassifyArgs = z.object({
   text: z.string()
 })
 
+/** 聊天：messages 原样转给模型端点，超出窗口的截断在渲染层完成 */
+export const LlmChatArgs = z.object({
+  requestId: z.string().min(1),
+  messages: z
+    .array(
+      z.object({
+        role: z.enum(['system', 'user', 'assistant']),
+        content: z.string()
+      })
+    )
+    .min(1)
+})
+
+export const LlmCancelArgs = z.object({ requestId: z.string().min(1) })
+
 export const ConfigPatch = z.object({
   demoMode: z.boolean().optional(),
   /** 手动填写的密钥：仅在主进程内转交 secrets.ts 加密保存，不落明文 */
