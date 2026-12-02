@@ -1,6 +1,6 @@
 import { existsSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { app, BrowserWindow, globalShortcut, session } from 'electron'
+import { app, BrowserWindow, globalShortcut, Menu, session } from 'electron'
 import { registerIpc } from './ipc'
 import { log } from './logger'
 import { createTray } from './tray'
@@ -37,6 +37,8 @@ if (!gotLock) {
     session.defaultSession.setPermissionCheckHandler(() => false)
 
     registerIpc()
+    // Windows / Linux 去掉默认的 File / Edit / View 菜单；macOS 保留系统菜单以支持 Cmd+Q、复制粘贴等
+    if (process.platform !== 'darwin') Menu.setApplicationMenu(null)
     // 程序坞图标：开发期用项目里的图标；打包后 app 目录下没有该文件，由 bundle 的 icon.icns 提供
     if (process.platform === 'darwin') {
       const devIcon = join(app.getAppPath(), 'resources', 'icon.png')
