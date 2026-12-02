@@ -8,7 +8,13 @@
 import type { ChatTurn, LlmChatResult } from '@shared/contracts'
 import type { GlobalSearchItem, KnowledgeCard } from '@shared/types'
 import { create } from 'zustand'
-import { type ChatMessage, type ChatReference, type Conversation, db } from '@/db'
+import {
+  type ChatMessage,
+  type ChatReference,
+  type Conversation,
+  db,
+  type MemoryKind
+} from '@/db'
 import {
   buildAugmentBlock,
   cardReference,
@@ -18,6 +24,17 @@ import {
   type WebSnippet,
   webReference
 } from '@/lib/chatAugment'
+import {
+  addConfirmedMemory,
+  buildMemoryBlock,
+  extractMemoryOffer,
+  isIdentityOffer,
+  MEMORY_OFFER_HINT,
+  rankMemories,
+  readIdentityContext,
+  readMemoryPrefs,
+  touchMemories
+} from '@/lib/memories'
 import { loadPersona } from '@/lib/persona'
 import { loadPersonaVoice } from '@/lib/personaVoice'
 import { buildContext, type VoiceContext } from '@/lib/petPrompt'
@@ -54,6 +71,12 @@ interface ChatState {
   stopGenerating: () => Promise<void>
   /** 失败消息就地重试：复用同一条占位，不重复写用户消息 */
   retry: (assistantId: string) => Promise<SendResult>
+  /** 重新读一次当前会话消息（记忆管理等外部写入后同步视图） */
+  refresh: () => Promise<void>
+  /** 确认一条记忆提议：写入记忆并把消息标记为已记住 */
+  acceptMemoryOffer: (messageId: string) => Promise<boolean>
+  /** 忽略一条记忆提议，只更新消息标记，不写入记忆 */
+  dismissMemoryOffer: (messageId: string) => Promise<void>
 }
 
 const uid = (prefix: string) =>
@@ -79,10 +102,28 @@ async function currentModel(): Promise<string> {
   }
 }
 
-/** 每次发送读一次说话风格：设置页改完不用重启，生成中也不会来源漂移 */
+/** 每次发送读一次说话风格与身份：设置页改完不用重启，生成中也不会来源漂移 */
 async function readVoice(): Promise<VoiceContext> {
-  const [setting, persona] = await Promise.all([loadPersonaVoice(), loadPersona()])
-  return { setting, persona }
+  const [setting, persona, identity] = await Promise.all([
+    loadPersonaVoice(),
+    loadPersona(),
+    readIdentityContext()
+  ])
+  return { setting, persona, identity }
+}
+
+/** 本地挑选并生成记忆块；任何读写失败都按「没有记忆」处理，不影响本轮回答 */
+async function readMemory(query: string, disabled: MemoryKind[]): Promise<string | null> {
+  try {
+    const all = await db.memories.toArray()
+    if (all.length === 0) return null
+    const picked = rankMemories(all, query, disabled)
+    if (picked.length === 0) return null
+    void touchMemories(picked.map((m) => m.id))
+    return buildMemoryBlock(picked)
+  } catch {
+    return null
+  }
 }
 
 /** 按会话记录的 id 读卡片；已删掉的卡直接跳过 */
@@ -136,7 +177,9 @@ export const useChat = create<ChatState>((set, get) => {
   async function generate(
     assistantId: string,
     turns: ChatTurn[],
-    augment?: { references?: ChatReference[]; note?: string }
+    augment?: { references?: ChatReference[]; note?: string },
+    offerKinds: Array<'preference' | 'fact'> = [],
+    identity?: { petName: string; userName: string } | null
   ): Promise<void> {
     const assistant = get().messages.find((m) => m.id === assistantId)
     if (!assistant) return
@@ -177,6 +220,17 @@ export const useChat = create<ChatState>((set, get) => {
     // 参考与搜索提示跟着消息走：成功和中断会落库，失败留在内存供重试复用
     if (augment?.references?.length) next = { ...next, references: augment.references }
     if (augment?.note) next = { ...next, augmentNote: augment.note }
+    // 末尾的记忆提议从正文剥离；类型被关闭时只剥离、不生成可确认项
+    if (next.content && (next.status === 'done' || next.status === 'stopped')) {
+      const parsed = extractMemoryOffer(next.content)
+      if (parsed.offer) {
+        next = { ...next, content: parsed.text }
+        // 身份信息由设置同步维护，模型重复提议「名字/称呼」时不生成可确认项
+        if (offerKinds.includes(parsed.offer.kind) && !isIdentityOffer(parsed.offer.content, identity)) {
+          next = { ...next, memoryOffer: parsed.offer }
+        }
+      }
+    }
 
     set({ messages: get().messages.map((m) => (m.id === assistantId ? next : m)) })
     await finish(next)
@@ -347,7 +401,11 @@ export const useChat = create<ChatState>((set, get) => {
         )
       })
 
-      const [voice, cards] = await Promise.all([readVoice(), readCards(conv.cardIds)])
+      const [voice, cards, disabled] = await Promise.all([
+        readVoice(),
+        readCards(conv.cardIds),
+        readMemoryPrefs()
+      ])
       let web: WebSnippet[] = []
       let note: string | undefined
       if (conv.webSearch) {
@@ -360,9 +418,12 @@ export const useChat = create<ChatState>((set, get) => {
         set({ searchNote: null })
       }
 
-      const turns = buildContext(history, text, undefined, voice, buildAugmentBlock(cards, web))
+      const memory = await readMemory(text, disabled)
+      const turns = buildContext(history, text, undefined, voice, buildAugmentBlock(cards, web), memory)
+      const offerKinds = (['preference', 'fact'] as const).filter((k) => !disabled.includes(k))
+      if (offerKinds.length > 0) turns[0].content += `\n${MEMORY_OFFER_HINT}`
       const references = [...cards.map(cardReference), ...web.map(webReference)]
-      await generate(assistant.id, turns, { references, note })
+      await generate(assistant.id, turns, { references, note }, [...offerKinds], voice.identity)
       return 'ok'
     },
 
@@ -380,17 +441,60 @@ export const useChat = create<ChatState>((set, get) => {
       set({ messages: [...rest, placeholder] })
 
       const conv = get().conversations.find((c) => c.id === failed.conversationId)
-      const [voice, cards] = await Promise.all([readVoice(), readCards(conv?.cardIds)])
+      const [voice, cards, disabled] = await Promise.all([
+        readVoice(),
+        readCards(conv?.cardIds),
+        readMemoryPrefs()
+      ])
       // 复用失败消息上已记录的网页参考，不再发起第二次搜索
       const web: WebSnippet[] = (failed.references ?? [])
         .filter((r) => r.kind === 'web')
         .map((r) => ({ title: r.title, site: r.site ?? '', summary: '', url: r.url ?? '' }))
       const augment = buildAugmentBlock(cards, web)
-      await generate(placeholder.id, buildContext(rest, undefined, undefined, voice, augment), {
-        references: failed.references,
-        note: failed.augmentNote
-      })
+      const query = rest.filter((m) => m.role === 'user').at(-1)?.content ?? ''
+      const memory = await readMemory(query, disabled)
+      const turns = buildContext(rest, undefined, undefined, voice, augment, memory)
+      const offerKinds = (['preference', 'fact'] as const).filter((k) => !disabled.includes(k))
+      if (offerKinds.length > 0) turns[0].content += `\n${MEMORY_OFFER_HINT}`
+      await generate(
+        placeholder.id,
+        turns,
+        {
+          references: failed.references,
+          note: failed.augmentNote
+        },
+        [...offerKinds],
+        voice.identity
+      )
       return 'ok'
+    },
+
+    refresh: async () => {
+      const id = get().currentId
+      if (!id || get().streaming) return
+      set({ messages: await loadMessages(id) })
+    },
+
+    acceptMemoryOffer: async (messageId) => {
+      const target = get().messages.find((m) => m.id === messageId)
+      const offer = target?.memoryOffer
+      if (!target || !offer || offer.accepted !== undefined) return false
+      const disabled = await readMemoryPrefs()
+      if (disabled.includes(offer.kind)) return false
+      await addConfirmedMemory(offer.kind, offer.content)
+      const next: ChatMessage = { ...target, memoryOffer: { ...offer, accepted: true } }
+      await db.messages.put(next)
+      set({ messages: get().messages.map((m) => (m.id === messageId ? next : m)) })
+      return true
+    },
+
+    dismissMemoryOffer: async (messageId) => {
+      const target = get().messages.find((m) => m.id === messageId)
+      const offer = target?.memoryOffer
+      if (!target || !offer || offer.accepted !== undefined) return
+      const next: ChatMessage = { ...target, memoryOffer: { ...offer, accepted: false } }
+      await db.messages.put(next)
+      set({ messages: get().messages.map((m) => (m.id === messageId ? next : m)) })
     }
   }
 })

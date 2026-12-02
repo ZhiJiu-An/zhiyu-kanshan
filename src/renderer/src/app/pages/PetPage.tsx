@@ -10,6 +10,7 @@ import type { Persona } from '@/lib/persona'
 import type { PetSnapshot } from '@/lib/petSnapshot'
 import { PetAvatar } from '@/pet/PetAvatar'
 import Heading from '../components/Heading'
+import MemoryPanel from '../components/MemoryPanel'
 import { skins } from '../data'
 import PersonalityHighlight, { MOCK_PERSONALITY } from '../PersonalityHighlight'
 import PersonaPanel from '../PersonaPanel'
@@ -179,39 +180,37 @@ export default function PetPage({
             </div>
           )}
           {petTab === '共同记忆' && (
-            <div
-              id="pet-panel-共同记忆"
-              role="tabpanel"
-              aria-labelledby="pet-tab-共同记忆"
-              className="panel memory-list"
-            >
-              <h2>{view.memories.length ? '我们的故事，才刚刚开始' : '还没有共同记忆'}</h2>
-              {view.memories.length ? (
-                view.memories.map((m) => (
-                  <div className="memory" key={m.id}>
-                    <span>
-                      <Sparkles size={17} />
-                    </span>
-                    <div>
-                      <small>
-                        {m.baseName} · {new Date(m.at).toLocaleDateString('zh-CN')}
-                      </small>
-                      <h3>{m.title}</h3>
-                      <p>知识留在这里，陪伴也留在这里。</p>
+            <div id="pet-panel-共同记忆" role="tabpanel" aria-labelledby="pet-tab-共同记忆">
+              <MemoryPanel />
+              <div className="panel memory-list">
+                <h2>{view.memories.length ? '我们的故事，才刚刚开始' : '还没有共同记忆'}</h2>
+                {view.memories.length ? (
+                  view.memories.map((m) => (
+                    <div className="memory" key={m.id}>
+                      <span>
+                        <Sparkles size={17} />
+                      </span>
+                      <div>
+                        <small>
+                          {m.baseName} · {new Date(m.at).toLocaleDateString('zh-CN')}
+                        </small>
+                        <h3>{m.title}</h3>
+                        <p>知识留在这里，陪伴也留在这里。</p>
+                      </div>
                     </div>
+                  ))
+                ) : (
+                  <div className="empty">
+                    <Sparkles size={26} />
+                    <h3>还没有共同记忆</h3>
+                    <p>去发现页收下第一张知识卡，我们就有了第一段共同记忆。</p>
+                    <button className="button primary" onClick={() => onGo('discover')}>
+                      去收一张卡
+                      <ArrowRight size={15} />
+                    </button>
                   </div>
-                ))
-              ) : (
-                <div className="empty">
-                  <Sparkles size={26} />
-                  <h3>还没有共同记忆</h3>
-                  <p>去发现页收下第一张知识卡，我们就有了第一段共同记忆。</p>
-                  <button className="button primary" onClick={() => onGo('discover')}>
-                    去收一张卡
-                    <ArrowRight size={15} />
-                  </button>
-                </div>
-              )}
+                )}
+              </div>
             </div>
           )}
         </section>

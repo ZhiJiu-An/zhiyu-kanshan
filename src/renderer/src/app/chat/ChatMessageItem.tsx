@@ -40,9 +40,16 @@ function Rich({ text }: { text: string }) {
 interface Props {
   message: ChatMessage
   onRetry: (id: string) => void
+  onAcceptMemory: (id: string) => void
+  onDismissMemory: (id: string) => void
 }
 
-export default function ChatMessageItem({ message, onRetry }: Props) {
+export default function ChatMessageItem({
+  message,
+  onRetry,
+  onAcceptMemory,
+  onDismissMemory
+}: Props) {
   if (message.role === 'user') {
     return (
       <div className="msg msg-user">
@@ -64,6 +71,21 @@ export default function ChatMessageItem({ message, onRetry }: Props) {
         ) : null}
         {message.status === 'streaming' && message.content && <span className="answering-caret" />}
         <ReferenceList references={message.references} note={message.augmentNote} />
+        {message.memoryOffer && message.memoryOffer.accepted === undefined && (
+          <div className="msg-memory-offer">
+            <span>
+              要记住这条吗？{message.memoryOffer.kind === 'preference' ? '偏好' : '事实'}：
+              {message.memoryOffer.content}
+            </span>
+            <button type="button" className="text-button" onClick={() => onAcceptMemory(message.id)}>
+              记住这条
+            </button>
+            <button type="button" className="text-button" onClick={() => onDismissMemory(message.id)}>
+              不用
+            </button>
+          </div>
+        )}
+        {message.memoryOffer?.accepted === true && <span className="msg-flag">已记住</span>}
         {message.status === 'stopped' && <span className="msg-flag">已停止生成</span>}
         {message.status === 'failed' && (
           <div className="msg-error">

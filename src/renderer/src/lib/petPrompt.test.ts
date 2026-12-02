@@ -55,6 +55,30 @@ describe('buildContext', () => {
   })
 })
 
+describe('记忆段与身份', () => {
+  it('记忆段在人格之后、引用块之前，且不占 12 条窗口', () => {
+    const history = Array.from({ length: 30 }, (_, i) => msg(i + 1))
+    const turns = buildContext(history, '继续', CONTEXT_LIMIT, null, '【知识卡】', '- 偏好：咖啡')
+
+    expect(turns[0].role).toBe('system')
+    expect(turns[1]).toEqual({ role: 'system', content: '- 偏好：咖啡' })
+    expect(turns[2]).toEqual({ role: 'system', content: '【知识卡】' })
+    expect(turns[3].content).toBe('第 19 条')
+    expect(turns).toHaveLength(2 + 1 + CONTEXT_LIMIT + 1)
+  })
+
+  it('身份记忆中的名字替换硬编码的看山', () => {
+    const turns = buildContext([msg(1)], '继续', CONTEXT_LIMIT, {
+      setting: null,
+      persona: null,
+      identity: { petName: '小山', userName: '阿哲' }
+    })
+    expect(turns[0].content).toContain('小山')
+    expect(turns[0].content).toContain('阿哲')
+    expect(turns[0].content).not.toContain('看山')
+  })
+})
+
 describe('引用块', () => {
   it('引用块紧跟人格之后，且不占 12 条窗口', () => {
     const history = Array.from({ length: 30 }, (_, i) => msg(i + 1))

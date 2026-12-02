@@ -41,6 +41,14 @@ export interface ChatReference {
   site?: string
 }
 
+/** 模型提议记住的一条内容，等待用户确认 */
+export interface MemoryOffer {
+  kind: 'preference' | 'fact'
+  content: string
+  /** 用户已确认写入 */
+  accepted?: boolean
+}
+
 /** 一条消息；助手消息带生成状态，用户消息恒为 done */
 export interface ChatMessage {
   id: string
@@ -55,6 +63,26 @@ export interface ChatMessage {
   references?: ChatReference[]
   /** 搜索失败时给用户看的短句 */
   augmentNote?: string
+  /** 本轮回答附带的记忆提议 */
+  memoryOffer?: MemoryOffer
+}
+
+/** 长期记忆类型：偏好、事实、事件、身份 */
+export type MemoryKind = 'preference' | 'fact' | 'event' | 'identity'
+
+/** 一条长期记忆；身份类按 source 唯一 */
+export interface Memory {
+  id: string
+  kind: MemoryKind
+  content: string
+  source: 'petName' | 'userName' | 'card' | 'todo' | 'chat'
+  /** 去重用的来源对象 id，如知识卡 id */
+  originId?: string
+  /** 本地分词结果，用于关键词匹配 */
+  keywords: string[]
+  createdAt: number
+  updatedAt: number
+  lastUsedAt: number
 }
 
 export class ZhiYuDB extends Dexie {
@@ -67,6 +95,7 @@ export class ZhiYuDB extends Dexie {
   todos!: Table<TodoItem, string>
   conversations!: Table<Conversation, string>
   messages!: Table<ChatMessage, string>
+  memories!: Table<Memory, string>
 
   constructor() {
     super('kanshan-zhiyu')
@@ -114,6 +143,19 @@ export class ZhiYuDB extends Dexie {
       todos: 'id, day, remindAt',
       conversations: 'id, updatedAt',
       messages: 'id, conversationId, createdAt'
+    })
+    // v6 只新增长期记忆表，v1–v5 表结构保持不变
+    this.version(6).stores({
+      cards: 'id, baseId, createdAt, *tags',
+      quota: 'APIID, date',
+      audit: '++id, at, action',
+      kv: 'key',
+      readingItems: 'id, url, addedAt, readAt',
+      visits: 'day',
+      todos: 'id, day, remindAt',
+      conversations: 'id, updatedAt',
+      messages: 'id, conversationId, createdAt',
+      memories: 'id, kind, source, originId, createdAt, updatedAt, lastUsedAt, *keywords'
     })
   }
 }

@@ -173,6 +173,15 @@ export default function ChatPage({ notify, onConfigure }: Props) {
     })
   }
 
+  const acceptMemory = (id: string) => {
+    void useChat.getState().acceptMemoryOffer(id).then((ok) => {
+      if (ok) notify('记住了')
+    })
+  }
+  const dismissMemory = (id: string) => {
+    void useChat.getState().dismissMemoryOffer(id)
+  }
+
   const hint = !checked
     ? '正在读取模型配置…'
     : !ready
@@ -254,7 +263,13 @@ export default function ChatPage({ notify, onConfigure }: Props) {
           ) : (
             <div className="chat-messages">
               {messages.map((m) => (
-                <ChatMessageItem key={m.id} message={m} onRetry={retry} />
+                <ChatMessageItem
+                  key={m.id}
+                  message={m}
+                  onRetry={retry}
+                  onAcceptMemory={acceptMemory}
+                  onDismissMemory={dismissMemory}
+                />
               ))}
             </div>
           )}

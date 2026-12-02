@@ -34,6 +34,8 @@ const fake = vi.hoisted(() => {
           return {
             sortBy: async (key: string) => hit().sort((a, b) => a[key] - b[key]),
             count: async () => hit().length,
+            toArray: async () => hit(),
+            first: async () => hit()[0],
             delete: async () => {
               for (const r of hit()) this.rows.delete(String(r.id))
             }
@@ -46,6 +48,7 @@ const fake = vi.hoisted(() => {
     conversations: new FakeTable(),
     messages: new FakeTable(),
     cards: new FakeTable(),
+    memories: new FakeTable(),
     kv: (() => {
       const rows = new Map<string, Row>()
       return {
@@ -121,6 +124,7 @@ beforeEach(() => {
   fake.conversations.clear()
   fake.messages.clear()
   fake.cards.clear()
+  fake.memories.clear()
   fake.kv.clear()
   chunkHandlers.clear()
   lastMessages = []
@@ -431,6 +435,96 @@ describe('全网搜索', () => {
     } finally {
       vi.useRealTimers()
     }
+  })
+})
+
+describe('长期记忆', () => {
+  const memoryRow = (over: Record<string, unknown>) => ({
+    id: 'mem-1',
+    kind: 'preference',
+    content: '喜欢喝咖啡',
+    source: 'chat',
+    keywords: ['咖啡'],
+    createdAt: 1,
+    updatedAt: 1,
+    lastUsedAt: 1,
+    ...over
+  })
+
+  const seedLongConversation = async () => {
+    await fake.conversations.put({
+      id: 'a',
+      title: '会话 A',
+      model: 'chat-test',
+      createdAt: 1,
+      updatedAt: 2,
+      messageCount: 30
+    })
+    seed('a', 30)
+    await useChat.getState().load()
+  }
+
+  it('有记忆时请求包含记忆段且历史仍为 12 条', async () => {
+    await seedLongConversation()
+    await fake.memories.put(memoryRow({}))
+    await fake.memories.put(memoryRow({ id: 'mem-2', kind: 'identity', content: '看山', source: 'petName', keywords: [] }))
+
+    await useChat.getState().sendMessage('我之前说过咖啡吗')
+
+    expect(lastMessages).toHaveLength(1 + 1 + 12 + 1)
+    expect(lastMessages[1].role).toBe('system')
+    expect(lastMessages[1].content).toContain('长期记忆')
+    expect(lastMessages[1].content).toContain('喜欢喝咖啡')
+    expect(lastMessages[2].content).toBe('a 第 19 条')
+    expect((await fake.memories.get('mem-1'))?.lastUsedAt).toBeGreaterThan(1)
+  })
+
+  it('无匹配记忆时不增加记忆段', async () => {
+    await seedLongConversation()
+    await fake.memories.put(memoryRow({}))
+
+    await useChat.getState().sendMessage('今天天气怎么样')
+
+    expect(lastMessages.filter((m) => m.role === 'system')).toHaveLength(1)
+  })
+
+  it('删除记忆后新会话不再注入该内容', async () => {
+    await seedLongConversation()
+    await fake.memories.put(memoryRow({}))
+    await useChat.getState().sendMessage('我之前说过咖啡吗')
+    expect(lastMessages[1].content).toContain('喜欢喝咖啡')
+
+    await fake.memories.delete('mem-1')
+    await useChat.getState().createConversation()
+    await useChat.getState().sendMessage('我之前说过咖啡吗')
+
+    expect(lastMessages.some((m) => m.role === 'system' && m.content.includes('喜欢喝咖啡'))).toBe(false)
+  })
+
+  it('提议被剥离并随消息落库', async () => {
+    impl = async (requestId) => {
+      emitChunk(requestId, '先给结论。\n[[记忆:偏好]] 先看结论再看推导')
+      return { ok: true }
+    }
+    await useChat.getState().sendMessage('教我怎么说话')
+
+    const assistant = useChat.getState().messages.at(-1)
+    expect(assistant?.content).toBe('先给结论。')
+    expect(assistant?.memoryOffer).toEqual({ kind: 'preference', content: '先看结论再看推导' })
+    const rows = (await fake.messages.toArray()).filter((r) => r.role === 'assistant')
+    expect(rows.at(-1)?.memoryOffer?.content).toBe('先看结论再看推导')
+  })
+
+  it('格式不合法时按普通文本保留', async () => {
+    impl = async (requestId) => {
+      emitChunk(requestId, '正文\n[[记忆]] 随便写的')
+      return { ok: true }
+    }
+    await useChat.getState().sendMessage('聊聊')
+
+    const assistant = useChat.getState().messages.at(-1)
+    expect(assistant?.content).toBe('正文\n[[记忆]] 随便写的')
+    expect(assistant?.memoryOffer).toBeUndefined()
   })
 })
 

@@ -10,11 +10,11 @@
  */
 
 import type { KnowledgeCard, ReadingItem, TodoItem } from '@shared/types'
-import { type ChatMessage, type Conversation, type VisitRow, db } from '@/db'
+import { type ChatMessage, type Conversation, db, type Memory, type VisitRow } from '@/db'
 
 export const BACKUP_FORMAT = 'kanshan-backup'
-/** v4：会话与消息纳入备份 */
-export const BACKUP_VERSION = 4
+/** v5：长期记忆纳入备份 */
+export const BACKUP_VERSION = 5
 
 export type KvRow = { key: string; value: unknown; at: number }
 
@@ -26,6 +26,7 @@ export type KvRow = { key: string; value: unknown; at: number }
  * - petCelebratedLevel 不带走会在导入后把历史等级重新庆祝一遍
  * - knowledgePersona   pending 里存着主人格 3 天防抖进度，丢了人格判定回退
  * - personaVoice       用户手写的说话风格，重建不了
+ * - memoryPrefs        用户关掉的记忆类型，跨机应保持同一套偏好
  *
  * 刻意排除：
  * - hot / petSeen              接口缓存与其附属状态，跨机注入即过期数据
@@ -39,7 +40,8 @@ export const BACKUP_KV_KEYS = [
   'petPrefs.disliked',
   'petCelebratedLevel',
   'knowledgePersona',
-  'personaVoice'
+  'personaVoice',
+  'memoryPrefs'
 ] as const
 
 /** 绝不能写入目标库的键，即使备份文件里被人为塞了进来 */
@@ -52,6 +54,7 @@ export interface BackupPayload {
   todos: TodoItem[]
   conversations: Conversation[]
   messages: ChatMessage[]
+  memories: Memory[]
   kv: KvRow[]
 }
 
@@ -75,6 +78,7 @@ export interface ImportStats {
   todos: number
   conversations: number
   messages: number
+  memories: number
   kv: number
 }
 
@@ -116,21 +120,32 @@ function sanitizeKv(rows: unknown[]): KvRow[] {
 
 /** 从当前库收集全量数据 */
 export async function collectBackup(prefs: unknown): Promise<BackupFile> {
-  const [cards, readingItems, visits, todos, conversations, messages, kv] = await Promise.all([
-    db.cards.toArray(),
-    db.readingItems.toArray(),
-    db.visits.toArray(),
-    db.todos.toArray(),
-    db.conversations.toArray(),
-    db.messages.toArray(),
-    db.kv.toArray()
-  ])
+  const [cards, readingItems, visits, todos, conversations, messages, memories, kv] =
+    await Promise.all([
+      db.cards.toArray(),
+      db.readingItems.toArray(),
+      db.visits.toArray(),
+      db.todos.toArray(),
+      db.conversations.toArray(),
+      db.messages.toArray(),
+      db.memories.toArray(),
+      db.kv.toArray()
+    ])
   return {
     format: BACKUP_FORMAT,
     version: BACKUP_VERSION,
     exportedAt: Date.now(),
     prefs,
-    db: { cards, readingItems, visits, todos, conversations, messages, kv: sanitizeKv(kv) }
+    db: {
+      cards,
+      readingItems,
+      visits,
+      todos,
+      conversations,
+      messages,
+      memories,
+      kv: sanitizeKv(kv)
+    }
   }
 }
 
@@ -157,6 +172,7 @@ export function parseBackup(raw: unknown): ParsedBackup {
         todos: [],
         conversations: [],
         messages: [],
+        memories: [],
         kv: []
       },
       legacy: true
@@ -182,6 +198,8 @@ export function parseBackup(raw: unknown): ParsedBackup {
       // v3 及更早的备份没有会话，同样按空数组处理
       conversations: keyedRows<Conversation>(asArray(body.conversations), 'id'),
       messages: keyedRows<ChatMessage>(asArray(body.messages), 'id'),
+      // v4 及更早的备份没有记忆，按空数组处理
+      memories: keyedRows<Memory>(asArray(body.memories), 'id'),
       kv: sanitizeKv(asArray(body.kv))
     },
     legacy: false
@@ -195,7 +213,7 @@ export function parseBackup(raw: unknown): ParsedBackup {
 export async function applyBackup(p: BackupPayload, mode: ImportMode): Promise<ImportStats> {
   await db.transaction(
     'rw',
-    [db.cards, db.readingItems, db.visits, db.todos, db.conversations, db.messages, db.kv],
+    [db.cards, db.readingItems, db.visits, db.todos, db.conversations, db.messages, db.memories, db.kv],
     async () => {
       if (mode === 'replace') {
         await Promise.all([
@@ -204,7 +222,8 @@ export async function applyBackup(p: BackupPayload, mode: ImportMode): Promise<I
           db.visits.clear(),
           db.todos.clear(),
           db.conversations.clear(),
-          db.messages.clear()
+          db.messages.clear(),
+          db.memories.clear()
         ])
         // kv 只清备份覆盖的那几个键：迁移标记和本机缓存必须留在原地
         await Promise.all(BACKUP_KV_KEYS.map((k) => db.kv.delete(k)))
@@ -215,6 +234,7 @@ export async function applyBackup(p: BackupPayload, mode: ImportMode): Promise<I
       if (p.todos.length) await db.todos.bulkPut(p.todos)
       if (p.conversations.length) await db.conversations.bulkPut(p.conversations)
       if (p.messages.length) await db.messages.bulkPut(p.messages)
+      if (p.memories.length) await db.memories.bulkPut(p.memories)
       if (p.kv.length) await db.kv.bulkPut(p.kv)
     }
   )
@@ -225,6 +245,7 @@ export async function applyBackup(p: BackupPayload, mode: ImportMode): Promise<I
     todos: p.todos.length,
     conversations: p.conversations.length,
     messages: p.messages.length,
+    memories: p.memories.length,
     kv: p.kv.length
   }
 }
@@ -236,7 +257,7 @@ export async function applyBackup(p: BackupPayload, mode: ImportMode): Promise<I
 export async function clearLocalData(): Promise<void> {
   await db.transaction(
     'rw',
-    [db.cards, db.readingItems, db.visits, db.todos, db.conversations, db.messages, db.kv],
+    [db.cards, db.readingItems, db.visits, db.todos, db.conversations, db.messages, db.memories, db.kv],
     async () => {
       await Promise.all([
         db.cards.clear(),
@@ -244,7 +265,8 @@ export async function clearLocalData(): Promise<void> {
         db.visits.clear(),
         db.todos.clear(),
         db.conversations.clear(),
-        db.messages.clear()
+        db.messages.clear(),
+        db.memories.clear()
       ])
       await Promise.all(BACKUP_KV_KEYS.map((k) => db.kv.delete(k)))
     }

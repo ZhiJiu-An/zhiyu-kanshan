@@ -11,6 +11,7 @@ import { create } from 'zustand'
 import { db, type VisitRow } from '@/db'
 import { dayKey } from '@/lib/activity'
 import { type Persona, loadPersona as readPersona, schedulePersonaRefresh } from '@/lib/persona'
+import { addEventMemory } from '@/lib/memories'
 import { earnEnergy } from '@/lib/petEnergy'
 import {
   createTodo,
@@ -126,6 +127,7 @@ export const useApp = create<AppState>((set, get) => ({
     }
     set({ cards: [c, ...get().cards] })
     void get().refreshPersona()
+    void addEventMemory('card', c.id, `收下了知识卡《${c.title}》`)
   },
 
   settleCard: async (id, r) => {
@@ -143,6 +145,7 @@ export const useApp = create<AppState>((set, get) => ({
     await db.cards.put(next)
     set({ cards: get().cards.map((c) => (c.id === id ? next : c)) })
     void get().refreshPersona()
+    void addEventMemory('card', id, `整理了知识卡《${next.title}》`)
   },
 
   moveCard: async (id, baseId) => {
@@ -255,6 +258,7 @@ export const useApp = create<AppState>((set, get) => ({
     const next: TodoItem = { ...cur, done: !cur.done, doneAt: cur.done ? null : Date.now() }
     await db.todos.put(next)
     set({ todos: sortTodos(get().todos.map((t) => (t.id === id ? next : t))) })
+    if (next.done) void addEventMemory('todo', id, `完成了待办「${next.title}」`)
   },
   removeTodo: async (id) => {
     await db.todos.delete(id)

@@ -14,10 +14,12 @@ import type { PetState } from '@shared/contracts'
 import { normalizePetConfig } from '@shared/petConfig'
 import { dayKey as dateOf, readDays, readingStreak, visitDays } from '@/lib/activity'
 import { migrateLegacyKnowledge } from '@/lib/migrate'
+import { upsertIdentityMemory } from '@/lib/memories'
 import { feedOnce } from '@/lib/petEnergy'
 import { LEVEL_SIZE, loadPetSnapshot, type PetSnapshot } from '@/lib/petSnapshot'
 import { clockToTimestamp, todoProgress } from '@/lib/todo'
 import { useApp } from '@/stores/app'
+import { useChat } from '@/stores/chat'
 import { toUiCard } from './bridge'
 import AddModal from './components/AddModal'
 import CardModal from './components/CardModal'
@@ -257,6 +259,7 @@ export default function Workspace() {
       void loadCards()
       void loadTodos()
       void refreshSnap()
+      void useChat.getState().refresh()
     })
     const offFocus = window.api.onFocusItem((url) => {
       if (!url) return
@@ -278,6 +281,14 @@ export default function Workspace() {
       setToast('本地存储失败，请导出数据备份。')
     }
   }, [s])
+  // 名字与用户称呼变了就同步身份记忆，聊天系统提示随后生效
+  useEffect(() => {
+    // 顺序执行：改名时要顺带改写其他记忆里的旧称呼，避免两次写入互相覆盖
+    void (async () => {
+      await upsertIdentityMemory('petName', s.name)
+      await upsertIdentityMemory('userName', s.userName)
+    })()
+  }, [s.name, s.userName])
   useEffect(() => {
     document.documentElement.classList.toggle('reduce-motion', s.reduced)
   }, [s.reduced])

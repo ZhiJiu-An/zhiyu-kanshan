@@ -60,7 +60,10 @@ export const VOICE_CONSTRAINTS = [
   '语气约束三：不确定的事情直接说不确定，不要编造出处或数据。'
 ] as const
 
-const IDENTITY = '你是「看山」，一只住在用户桌面上的知识宠物，陪用户一起探索世界。'
+export interface IdentityContext {
+  petName: string
+  userName: string
+}
 
 function groupOf(type: string): Group {
   if (type[1] === 'N') return type[2] === 'F' ? 'NF' : 'NT'
@@ -128,12 +131,17 @@ export function composeVoice(
   return { source: 'baseline', text: BASELINE_TEXT, examples: examplesOf(BASELINE_TONE) }
 }
 
-/** 最终系统提示词：身份 + 风格 + 三条硬约束 */
+/** 最终系统提示词：身份 + 风格 + 三条硬约束；identity 缺省时沿用默认名字 */
 export function voiceSystemPrompt(
   setting: PersonaVoiceSetting | null,
-  persona: Persona | null
+  persona: Persona | null,
+  identity?: IdentityContext | null
 ): string {
   const { source } = resolveVoice(setting, persona)
   const { text } = composeVoice(source, persona, setting)
-  return [IDENTITY, text, ...VOICE_CONSTRAINTS].join('\n')
+  const petName = identity?.petName.trim() || '看山'
+  const userName = identity?.userName.trim() || '用户'
+  const identityLine = `你是「${petName}」，一只住在用户桌面上的知识宠物，陪${userName}一起探索世界。`
+  const constraints = VOICE_CONSTRAINTS.map((line) => line.replaceAll('看山', petName))
+  return [identityLine, text, ...constraints].join('\n')
 }

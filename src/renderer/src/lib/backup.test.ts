@@ -30,6 +30,7 @@ const fake = vi.hoisted(() => {
     todos: new FakeTable('id'),
     conversations: new FakeTable('id'),
     messages: new FakeTable('id'),
+    memories: new FakeTable('id'),
     kv: new FakeTable('key'),
     transaction: async (..._args: unknown[]) => {
       const fn = _args[_args.length - 1] as () => Promise<void>
@@ -41,7 +42,7 @@ const fake = vi.hoisted(() => {
 vi.mock('@/db', () => ({ db: fake }))
 
 import type { KnowledgeBaseId } from '@shared/types'
-import type { ChatMessage, Conversation } from '@/db'
+import type { ChatMessage, Conversation, Memory } from '@/db'
 import {
   applyBackup,
   BACKUP_FORMAT,
@@ -61,6 +62,7 @@ const payload = (p: Partial<BackupPayload> = {}): BackupPayload => ({
   todos: [],
   conversations: [],
   messages: [],
+  memories: [],
   kv: [],
   ...p
 })
@@ -106,6 +108,7 @@ beforeEach(async () => {
     fake.todos.clear(),
     fake.conversations.clear(),
     fake.messages.clear(),
+    fake.memories.clear(),
     fake.kv.clear()
   ])
 })
@@ -133,6 +136,7 @@ describe('collectBackup', () => {
       { key: 'petPrefs.disliked', value: [], at: 1 },
       { key: 'petCelebratedLevel', value: 3, at: 1 },
       { key: 'personaVoice', value: { source: 'custom', style: '短句', avoid: '', updatedAt: 1 }, at: 1 },
+      { key: 'memoryPrefs', value: ['preference'], at: 1 },
       { key: 'hot', value: { items: [] }, at: 1 },
       { key: 'petSeen', value: [], at: 1 },
       { key: 'petRhythm', value: {}, at: 1 }
@@ -142,6 +146,7 @@ describe('collectBackup', () => {
 
     expect(keys).toEqual([
       'knowledgePersona',
+      'memoryPrefs',
       'personaVoice',
       'petCelebratedLevel',
       'petEnergy',
@@ -522,6 +527,55 @@ describe('聊天增强字段随备份往返', () => {
     const [m] = await fake.messages.toArray()
     expect(m.references).toBeUndefined()
     expect(m.augmentNote).toBeUndefined()
+  })
+})
+
+describe('长期记忆纳入备份', () => {
+  const mem = (id: string, over: Partial<Memory> = {}): Memory => ({
+    id,
+    kind: 'preference',
+    content: `记忆 ${id}`,
+    source: 'chat',
+    keywords: ['咖啡'],
+    createdAt: 1,
+    updatedAt: 1,
+    lastUsedAt: 1,
+    ...over
+  })
+
+  it('v5 导出后再解析，记忆完整保留', async () => {
+    fake.memories.seed([mem('m1'), mem('m2', { kind: 'identity', source: 'petName' })])
+
+    const exported = await collectBackup({})
+    expect(exported.version).toBe(5)
+    const parsed = parseBackup(JSON.parse(JSON.stringify(exported)))
+
+    expect(parsed.payload.memories).toHaveLength(2)
+    expect(parsed.payload.memories[1].kind).toBe('identity')
+  })
+
+  it('v4 旧备份没有 memories 字段时解析为空数组且不报错', () => {
+    const p = parseBackup({
+      format: BACKUP_FORMAT,
+      version: 4,
+      db: { cards: [card('c1')], readingItems: [], visits: [], todos: [], conversations: [], messages: [], kv: [] }
+    })
+    expect(p.payload.memories).toEqual([])
+    expect(p.payload.cards).toHaveLength(1)
+  })
+
+  it('替换模式清空原有记忆后写入备份内容', async () => {
+    fake.memories.seed([mem('local')])
+    const stats = await applyBackup(payload({ memories: [mem('fromBackup')] }), 'replace')
+
+    expect(stats.memories).toBe(1)
+    expect((await fake.memories.toArray()).map((m) => m.id)).toEqual(['fromBackup'])
+  })
+
+  it('clearLocalData 清空记忆', async () => {
+    fake.memories.seed([mem('m1')])
+    await clearLocalData()
+    expect(await fake.memories.toArray()).toEqual([])
   })
 })
 
