@@ -67,6 +67,7 @@ import {
   MEMORY_PREFS_KEY,
   rankMemories,
   readMemoryPrefs,
+  saveSummaryMemory,
   trimMemories,
   upsertIdentityMemory,
   writeMemoryPrefs
@@ -273,6 +274,43 @@ describe('deleteMemory', () => {
     expect(await fake.memories.get('a')).toBeUndefined()
     expect(await fake.memories.get('b')).toBeUndefined()
     expect(await fake.memories.get('c')).toBeDefined()
+  })
+})
+
+describe('会话摘要', () => {
+  const now = 100 * DAY
+
+  it('同一会话重复生成只保留一条并更新内容', async () => {
+    await saveSummaryMemory('c1', '用户聊了产品复盘。')
+    await saveSummaryMemory('c1', '用户聊了产品复盘和增长实验。')
+
+    const rows = await fake.memories.where('originId').equals('c1').toArray()
+    expect(rows).toHaveLength(1)
+    expect(rows[0].kind).toBe('summary')
+    expect(rows[0].source).toBe('chat')
+    expect(rows[0].content).toBe('用户聊了产品复盘和增长实验。')
+  })
+
+  it('空内容不写入', async () => {
+    await saveSummaryMemory('c1', '   ')
+    expect(await fake.memories.toArray()).toHaveLength(0)
+  })
+
+  it('关闭摘要后不参与注入，身份仍保留', () => {
+    const summary = memory({ id: 's', kind: 'summary', content: '聊过增长实验', keywords: ['增长'] })
+    const identity = memory({ id: 'i', kind: 'identity', source: 'petName', content: '看山' })
+
+    const picked = rankMemories([identity, summary], '增长', ['summary'], now)
+    expect(picked.map((m) => m.id)).toEqual(['i'])
+  })
+
+  it('摘要超过 200 条时按最久未用淘汰', async () => {
+    for (let i = 0; i < 201; i++) {
+      await fake.memories.put(memory({ id: `s${i}`, kind: 'summary', lastUsedAt: i }))
+    }
+
+    expect(await trimMemories('summary')).toBe(1)
+    expect(await fake.memories.get('s0')).toBeUndefined()
   })
 })
 

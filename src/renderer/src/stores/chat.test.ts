@@ -75,6 +75,7 @@ const fake = vi.hoisted(() => {
 
 vi.mock('@/db', () => ({ db: fake }))
 
+import { MEMORY_PREFS_KEY } from '@/lib/memories'
 import { SEARCH_TIMEOUT_MS, useChat } from './chat'
 
 type LlmImpl = (requestId: string, messages: { role: string; content: string }[]) => Promise<any>
@@ -552,5 +553,172 @@ describe('参考落库与重试', () => {
     expect(done?.status).toBe('done')
     expect(done?.references?.[0]?.title).toBe('新模型发布')
     expect(lastMessages[1].content).toContain('新模型发布')
+  })
+})
+describe('会话摘要', () => {
+  let summaryCalls = 0
+
+  beforeEach(() => {
+    summaryCalls = 0
+  })
+
+  const seedConversation = async (id: string, count = 2, updatedAt = count) => {
+    await fake.conversations.put({
+      id,
+      title: id,
+      model: 'chat-test',
+      createdAt: 1,
+      updatedAt,
+      messageCount: count
+    })
+    seed(id, count)
+  }
+
+  const summaryImpl = (text = '用户和看山聊了增长实验复盘。') => {
+    impl = async (requestId) => {
+      if (requestId.startsWith('summary-')) {
+        summaryCalls += 1
+        emitChunk(requestId, text)
+      }
+      return { ok: true }
+    }
+  }
+
+  it('切换会话时为上一个会话写入摘要', async () => {
+    summaryImpl()
+    await seedConversation('a')
+    await seedConversation('b', 0, 1)
+
+    await useChat.getState().load()
+    await useChat.getState().selectConversation('b')
+
+    await vi.waitFor(() => expect(summaryCalls).toBe(1))
+    const rows = await fake.memories.where('originId').equals('a').toArray()
+    expect(rows).toHaveLength(1)
+    expect(rows[0]).toMatchObject({
+      kind: 'summary',
+      source: 'chat',
+      content: '用户和看山聊了增长实验复盘。'
+    })
+  })
+
+  it('没有新消息时不重复生成', async () => {
+    summaryImpl()
+    await seedConversation('a')
+    await seedConversation('b', 0, 1)
+
+    await useChat.getState().load()
+    await useChat.getState().selectConversation('b')
+    await vi.waitFor(() => expect(summaryCalls).toBe(1))
+
+    await useChat.getState().selectConversation('a')
+    await useChat.getState().selectConversation('b')
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    expect(summaryCalls).toBe(1)
+  })
+
+  it('生成中离开会话不生成摘要', async () => {
+    await seedConversation('a')
+    await seedConversation('b', 0, 1)
+    await useChat.getState().load()
+
+    const gate: { release?: (v: { ok: boolean }) => void } = {}
+    impl = async (requestId) => {
+      if (requestId.startsWith('summary-')) {
+        summaryCalls += 1
+        return { ok: true }
+      }
+      return new Promise((resolve) => {
+        gate.release = resolve
+      })
+    }
+
+    const sending = useChat.getState().sendMessage('继续聊')
+    await vi.waitFor(() => expect(useChat.getState().streaming).toBe(true))
+    await useChat.getState().selectConversation('b')
+    await new Promise((resolve) => setTimeout(resolve, 20))
+
+    expect(summaryCalls).toBe(0)
+    gate.release?.({ ok: true })
+    await sending
+  })
+
+  it('关闭摘要后不再生成', async () => {
+    summaryImpl()
+    await fake.kv.put({ key: MEMORY_PREFS_KEY, value: ['summary'], at: 1 })
+    await seedConversation('a')
+    await seedConversation('b', 0, 1)
+
+    await useChat.getState().load()
+    await useChat.getState().selectConversation('b')
+    await new Promise((resolve) => setTimeout(resolve, 20))
+
+    expect(summaryCalls).toBe(0)
+    expect(await fake.memories.toArray()).toHaveLength(0)
+  })
+
+  it('空会话不生成', async () => {
+    summaryImpl()
+    await seedConversation('a', 0, 5)
+    await seedConversation('b', 0, 1)
+
+    await useChat.getState().load()
+    await useChat.getState().selectConversation('b')
+    await new Promise((resolve) => setTimeout(resolve, 20))
+
+    expect(summaryCalls).toBe(0)
+  })
+
+  it('生成失败时不写入也不报错', async () => {
+    impl = async (requestId) => {
+      if (requestId.startsWith('summary-')) {
+        summaryCalls += 1
+        return { ok: false, error: '超时', kind: 'timeout' }
+      }
+      return { ok: true }
+    }
+    await seedConversation('a')
+    await seedConversation('b', 0, 1)
+
+    await useChat.getState().load()
+    await useChat.getState().selectConversation('b')
+    await vi.waitFor(() => expect(summaryCalls).toBe(1))
+    await new Promise((resolve) => setTimeout(resolve, 20))
+
+    expect(await fake.memories.toArray()).toHaveLength(0)
+  })
+
+  it('摘要不阻塞会话切换', async () => {
+    await seedConversation('a')
+    await seedConversation('b', 0, 1)
+    await useChat.getState().load()
+
+    impl = async (requestId) =>
+      requestId.startsWith('summary-') ? new Promise(() => {}) : { ok: true }
+
+    await useChat.getState().selectConversation('b')
+    expect(useChat.getState().currentId).toBe('b')
+    expect(useChat.getState().messages).toHaveLength(0)
+  })
+
+  it('摘要命中关键词时注入系统提示', async () => {
+    await fake.memories.put({
+      id: 's1',
+      kind: 'summary',
+      content: '聊过增长实验复盘',
+      source: 'chat',
+      originId: 'c1',
+      keywords: ['增长', '实验', '复盘'],
+      createdAt: 1,
+      updatedAt: Date.now(),
+      lastUsedAt: 1
+    })
+
+    await useChat.getState().sendMessage('上次聊的增长实验复盘，结论是什么？')
+
+    const injected = lastMessages.some(
+      (m) => m.role === 'system' && m.content.includes('聊过增长实验复盘')
+    )
+    expect(injected).toBe(true)
   })
 })

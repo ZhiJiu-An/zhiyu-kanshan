@@ -67,8 +67,8 @@ export interface ChatMessage {
   memoryOffer?: MemoryOffer
 }
 
-/** 长期记忆类型：偏好、事实、事件、身份 */
-export type MemoryKind = 'preference' | 'fact' | 'event' | 'identity'
+/** 长期记忆类型：偏好、事实、事件、身份、会话摘要 */
+export type MemoryKind = 'preference' | 'fact' | 'event' | 'identity' | 'summary'
 
 /** 一条长期记忆；身份类按 source 唯一 */
 export interface Memory {

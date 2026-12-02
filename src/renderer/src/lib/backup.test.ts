@@ -544,14 +544,19 @@ describe('长期记忆纳入备份', () => {
   })
 
   it('v5 导出后再解析，记忆完整保留', async () => {
-    fake.memories.seed([mem('m1'), mem('m2', { kind: 'identity', source: 'petName' })])
+    fake.memories.seed([
+      mem('m1'),
+      mem('m2', { kind: 'identity', source: 'petName' }),
+      mem('m3', { kind: 'summary', originId: 'c1' })
+    ])
 
     const exported = await collectBackup({})
     expect(exported.version).toBe(5)
     const parsed = parseBackup(JSON.parse(JSON.stringify(exported)))
 
-    expect(parsed.payload.memories).toHaveLength(2)
+    expect(parsed.payload.memories).toHaveLength(3)
     expect(parsed.payload.memories[1].kind).toBe('identity')
+    expect(parsed.payload.memories[2]).toMatchObject({ kind: 'summary', originId: 'c1' })
   })
 
   it('v4 旧备份没有 memories 字段时解析为空数组且不报错', () => {

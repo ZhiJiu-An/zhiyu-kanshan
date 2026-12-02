@@ -13,7 +13,8 @@ const TYPE_LABEL: Record<MemoryKind, string> = {
   preference: '偏好',
   fact: '事实',
   event: '事件',
-  identity: '身份'
+  identity: '身份',
+  summary: '会话摘要'
 }
 
 const STOP_WORDS = new Set([
@@ -214,6 +215,41 @@ export async function addEventMemory(source: 'card' | 'todo', originId: string, 
   await trimMemories('event')
 }
 
+/** 读取某个会话的摘要；没有时返回 null */
+export async function readSummary(conversationId: string): Promise<Memory | null> {
+  if (!conversationId) return null
+  const same = await db.memories.where('originId').equals(conversationId).toArray()
+  return same.find((m) => m.kind === 'summary' && m.source === 'chat') ?? null
+}
+
+/** 会话摘要：每个会话只保留一条，重复生成时覆盖内容 */
+export async function saveSummaryMemory(conversationId: string, content: string): Promise<Memory | null> {
+  const text = clip(content.trim().replace(/\s+/g, ' '), CONTENT_MAX)
+  if (!text || !conversationId) return null
+  const hit = await readSummary(conversationId)
+  const now = Date.now()
+  if (hit) {
+    const next: Memory = { ...hit, content: text, keywords: keywordsOf(text), updatedAt: now }
+    await db.memories.put(next)
+    await trimMemories('summary')
+    return next
+  }
+  const memory: Memory = {
+    id: uid(),
+    kind: 'summary',
+    content: text,
+    source: 'chat',
+    originId: conversationId,
+    keywords: keywordsOf(text),
+    createdAt: now,
+    updatedAt: now,
+    lastUsedAt: now
+  }
+  await db.memories.put(memory)
+  await trimMemories('summary')
+  return memory
+}
+
 /** 用户确认后写入一条偏好或事实记忆；同类型同内容已存在时就地更新时间，不重复堆积 */
 export async function addConfirmedMemory(kind: 'preference' | 'fact', content: string): Promise<Memory | null> {
   const text = content.trim()
@@ -256,8 +292,10 @@ export async function deleteMemory(id: string): Promise<void> {
 }
 
 /** 每类超过上限时按最久未用淘汰，身份类不参与；返回删除条数 */
-export async function trimMemories(kind?: 'preference' | 'fact' | 'event'): Promise<number> {
-  const kinds: Array<'preference' | 'fact' | 'event'> = kind ? [kind] : ['preference', 'fact', 'event']
+export async function trimMemories(kind?: Exclude<MemoryKind, 'identity'>): Promise<number> {
+  const kinds: Array<Exclude<MemoryKind, 'identity'>> = kind
+    ? [kind]
+    : ['preference', 'fact', 'event', 'summary']
   let removed = 0
   for (const k of kinds) {
     const rows = await db.memories.where('kind').equals(k).toArray()
@@ -295,7 +333,11 @@ export async function readMemoryPrefs(): Promise<MemoryKind[]> {
   const value = row?.value
   if (!Array.isArray(value)) return []
   return value.filter((item): item is MemoryKind =>
-    item === 'preference' || item === 'fact' || item === 'event' || item === 'identity'
+    item === 'preference' ||
+    item === 'fact' ||
+    item === 'event' ||
+    item === 'identity' ||
+    item === 'summary'
   )
 }
 

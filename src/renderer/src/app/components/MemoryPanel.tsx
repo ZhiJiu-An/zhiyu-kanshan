@@ -18,7 +18,8 @@ const KIND_LABEL: Record<MemoryKind, string> = {
   preference: '偏好',
   fact: '事实',
   event: '一起做过的事',
-  identity: '身份'
+  identity: '身份',
+  summary: '会话摘要'
 }
 
 const SOURCE_LABEL: Record<Memory['source'], string> = {
@@ -29,9 +30,9 @@ const SOURCE_LABEL: Record<Memory['source'], string> = {
   chat: '对话'
 }
 
-const KIND_ORDER: MemoryKind[] = ['identity', 'preference', 'fact', 'event']
+const KIND_ORDER: MemoryKind[] = ['identity', 'preference', 'fact', 'event', 'summary']
 /** 身份随名字自动同步、始终生效，不接受关闭 */
-const TOGGLE_KINDS: MemoryKind[] = ['preference', 'fact', 'event']
+const TOGGLE_KINDS: MemoryKind[] = ['preference', 'fact', 'event', 'summary']
 
 export default function MemoryPanel() {
   const [rows, setRows] = useState<Memory[]>([])

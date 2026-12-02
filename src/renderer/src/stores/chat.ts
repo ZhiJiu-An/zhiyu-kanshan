@@ -37,6 +37,7 @@ import {
 } from '@/lib/memories'
 import { loadPersona } from '@/lib/persona'
 import { loadPersonaVoice } from '@/lib/personaVoice'
+import { summarizeConversation } from '@/lib/sessionSummary'
 import { buildContext, type VoiceContext } from '@/lib/petPrompt'
 
 export type SendResult = 'ok' | 'empty' | 'busy' | 'missing'
@@ -87,6 +88,13 @@ let active: { requestId: string; conversationId: string; assistantId: string } |
 
 async function loadMessages(conversationId: string): Promise<ChatMessage[]> {
   return db.messages.where('conversationId').equals(conversationId).sortBy('createdAt')
+}
+
+/** 离开会话时补一条摘要；不 await，避免拖慢切换，失败也由摘要器自行吞掉 */
+function summarizeOnLeave(leftId: string | null, nextId: string): void {
+  if (!leftId || leftId === nextId) return
+  if (active?.conversationId === leftId) return
+  void summarizeConversation(leftId)
 }
 
 function sortConversations(list: Conversation[]): Conversation[] {
@@ -272,11 +280,14 @@ export const useChat = create<ChatState>((set, get) => {
     },
 
     selectConversation: async (id) => {
-      if (get().currentId === id) return
+      const leftId = get().currentId
+      if (leftId === id) return
       set({ currentId: id, messages: await loadMessages(id) })
+      summarizeOnLeave(leftId, id)
     },
 
     createConversation: async () => {
+      const leftId = get().currentId
       const now = Date.now()
       const conversation: Conversation = {
         id: uid('c'),
@@ -292,6 +303,7 @@ export const useChat = create<ChatState>((set, get) => {
         currentId: conversation.id,
         messages: []
       })
+      summarizeOnLeave(leftId, conversation.id)
       await db.conversations.put(conversation)
       const model = await currentModel()
       if (model) {
