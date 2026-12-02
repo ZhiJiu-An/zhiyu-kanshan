@@ -1,4 +1,5 @@
-import { writeFileSync } from 'node:fs'
+import { existsSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { app, BrowserWindow, globalShortcut, session } from 'electron'
 import { registerIpc } from './ipc'
 import { log } from './logger'
@@ -36,6 +37,11 @@ if (!gotLock) {
     session.defaultSession.setPermissionCheckHandler(() => false)
 
     registerIpc()
+    // 程序坞图标：开发期用项目里的图标；打包后 app 目录下没有该文件，由 bundle 的 icon.icns 提供
+    if (process.platform === 'darwin') {
+      const devIcon = join(app.getAppPath(), 'resources', 'icon.png')
+      if (existsSync(devIcon)) app.dock?.setIcon(devIcon)
+    }
     createMainWindow()
     createPetWindow()
     createTray()
