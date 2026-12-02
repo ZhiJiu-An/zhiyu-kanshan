@@ -386,3 +386,29 @@
 .voice-counter{position:absolute;right:10px;bottom:7px;font-style:normal;font-size:var(--fs-micro);color:#a6aeba}
 .voice-preview{margin-top:16px;padding:12px 14px;background:#f7f9fc;border-radius:9px}
 .voice-preview ul{margin:8px 0 0;padding-left:18px;display:flex;flex-direction:column;gap:6px;color:#5d6878;font-size:var(--fs-aux);line-height:1.7}
+
+/* ---------- 项目检查：只读自检页 ---------- */
+.check-panel{padding:18px 22px}
+.check-summary{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:0 0 14px;border-bottom:1px solid var(--line);font-size:var(--fs-aux);color:#98a2b0}
+.check-count{padding:4px 9px;border-radius:6px;font-size:var(--fs-aux)}
+.check-count.fail{background:#fbeeee;color:#c07a72}
+.check-count.warn{background:#fdf5e7;color:#b08c54}
+.check-count.pass{background:#eef5ee;color:#7d9a78}
+.check-list{display:flex;flex-direction:column}
+.check-item{display:flex;align-items:flex-start;gap:13px;padding:17px 2px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+.check-item:last-child{border-bottom:0}
+.check-icon{width:32px;height:32px;flex-shrink:0;border-radius:9px;display:grid;place-items:center;background:#f3f6fa;color:#9aa9bd}
+.check-icon.pass{background:#eef5ee;color:#7d9a78}
+.check-icon.warn{background:#fdf5e7;color:#b08c54}
+.check-icon.fail{background:#fbeeee;color:#c07a72}
+.check-icon.running{background:#eef3fe;color:#6686c6}
+.check-copy{flex:1;min-width:180px}
+.check-copy strong{display:block;font-size:var(--fs-body);font-weight:550;color:#3c4654}
+.check-copy p{margin:5px 0 0;font-size:var(--fs-aux);line-height:1.8;color:#98a2b0}
+.check-hint{display:block;margin-top:5px;font-size:var(--fs-aux);line-height:1.7;color:#aab3c0}
+.check-level{padding:3px 7px;border-radius:5px;font-size:var(--fs-micro);white-space:nowrap;background:#f3f5f8;color:#a6b0be}
+.check-level.pass{background:#eef5ee;color:#7d9a78}
+.check-level.warn{background:#fdf5e7;color:#b08c54}
+.check-level.fail{background:#fbeeee;color:#c07a72}
+.check-level.running{background:#eef3fe;color:#6686c6}
+@media(max-width:760px){.check-panel{padding:15px 14px}.check-item{gap:9px;padding:14px 0}.check-copy{min-width:140px}.check-item>.button{margin-left:41px}}

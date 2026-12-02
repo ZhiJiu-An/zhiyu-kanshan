@@ -33,6 +33,7 @@ import KnowledgeLibrary from './KnowledgeLibrary'
 import HistoryPage from './pages/HistoryPage'
 import HomePage from './pages/HomePage'
 import ChatPage from './pages/ChatPage'
+import CheckPage from './pages/CheckPage'
 import PetPage from './pages/PetPage'
 import SettingsPage from './SettingsPage'
 import type { TabId } from './settings/types'
@@ -148,13 +149,15 @@ export default function Workspace() {
     // 从侧边栏进设置时回到默认标签，避免上次的跳转目标残留
     if (p === 'settings') setSettingsTab(undefined)
   }
-  /** 聊天页的配置引导：直接落到设置页的模型标签 */
-  const openModelSettings = () => {
-    setSettingsTab('model')
+  /** 跳到设置页的指定标签；检查页的修复入口也走这里 */
+  const goSettings = (tab: TabId) => {
+    setSettingsTab(tab)
     setPage('settings')
     setMobile(false)
     setQuery('')
   }
+  /** 聊天页的配置引导：直接落到设置页的模型标签 */
+  const openModelSettings = () => goSettings('model')
   /** 导入 / 重置后把 IndexedDB 派生的状态全部重新拉一遍 */
   const reloadAll = () =>
     void Promise.all([loadCards(), loadReadingItems(), loadVisits(), loadTodos()])
@@ -541,6 +544,9 @@ export default function Workspace() {
               todayKey={todayKey}
               notify={notify}
             />
+          )}
+          {page === 'check' && (
+            <CheckPage notify={notify} prefs={s} onGoSettings={goSettings} />
           )}
           <footer className="page-footer">
             <span>看山 · 知隅</span> 知识有出处，好奇有归处。
