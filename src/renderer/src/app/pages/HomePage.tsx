@@ -156,7 +156,7 @@ export default function HomePage({
               <div className="hero-bubble">
                 今天，想探索什么？ <Sparkles size={13} />
               </div>
-              <PetAvatar skin={skin} state="idle" size={255} label={name} />
+              <PetAvatar skin={skin} state="idle" size={255} label={name} animated={false} />
               <div className="pet-caption">
                 <span className="online-dot" />
                 {name}正在等你一起出发

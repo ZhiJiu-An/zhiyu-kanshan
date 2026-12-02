@@ -1,4 +1,5 @@
 import type { PetState } from '@shared/contracts'
+import { useEffect, useState } from 'react'
 
 type Props = {
   /** 当前皮肤序号，对应 public/pets/{skin}.webp */
@@ -8,6 +9,8 @@ type Props = {
   size?: number
   label?: string
   onClick?: () => void
+  /** 是否允许皮肤 0 的待机呼吸视频；主窗口里放大展示时关掉，避免视频放大发虚 */
+  animated?: boolean
 }
 
 const OVERLAY: Partial<Record<PetState, string>> = {
@@ -23,6 +26,7 @@ const STYLE = `
 .pa-wrap.pa-interactive{cursor:pointer}
 .pa-wrap:focus-visible{outline:2px solid #4269dc;outline-offset:4px;border-radius:16px}
 .pa-img{display:block;width:100%;height:100%;object-fit:contain;user-select:none;-webkit-user-drag:none}
+.pa-video{position:absolute;inset:0;pointer-events:none}
 .pa-bob{animation:pa-bob 6s ease-in-out infinite}
 .pa-overlay{position:absolute;pointer-events:none;display:flex}
 .pa-thinking{top:4%;right:6%;gap:3px;align-items:flex-end}
@@ -44,16 +48,48 @@ html.reduce-motion .pa-eating,
 html.reduce-motion .pa-happy{animation:none !important}
 `
 
-export function PetAvatar({ skin, state = 'idle', size, label = '看山', onClick }: Props) {
+export function PetAvatar({ skin, state = 'idle', size, label = '看山', onClick, animated = true }: Props) {
   const overlay = OVERLAY[state]
   const safeSkin = Number.isFinite(skin) ? Math.max(0, Math.min(7, Math.floor(skin))) : 0
+  // 减少动效由根节点 class 控制，监听变化以便实时停掉视频解码
+  const [reduced, setReduced] = useState(
+    () => typeof document !== 'undefined' && document.documentElement.classList.contains('reduce-motion')
+  )
+  const [videoFailed, setVideoFailed] = useState(false)
+
+  useEffect(() => {
+    const root = document.documentElement
+    const sync = () => setReduced(root.classList.contains('reduce-motion'))
+    sync()
+    const observer = new MutationObserver(sync)
+    observer.observe(root, { attributes: true, attributeFilter: ['class'] })
+    return () => observer.disconnect()
+  }, [])
+
+  // 只有皮肤 0 的待机有呼吸动画；其他皮肤与状态继续用静态立绘
+  const showVideo = animated && state === 'idle' && safeSkin === 0 && !reduced && !videoFailed
   const content = (
     <>
+      {showVideo && (
+        <span className="pa-video" aria-hidden="true">
+          <video
+            className="pa-img"
+            src="./pets/0-idle.webm"
+            autoPlay
+            muted
+            loop
+            playsInline
+            preload="auto"
+            onError={() => setVideoFailed(true)}
+          />
+        </span>
+      )}
       <img
         className={`pa-img${state === 'idle' ? ' pa-bob' : ''}`}
         src={`./pets/${safeSkin}.webp`}
         alt={`${label} · 看山形象`}
         draggable={false}
+        style={showVideo ? { opacity: 0 } : undefined}
       />
       {overlay === 'thinking' && (
         <span className="pa-overlay pa-thinking" aria-hidden="true">

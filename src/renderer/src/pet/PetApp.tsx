@@ -13,10 +13,11 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { db } from '@/db'
 import { buildCard } from '@/lib/card'
 import { baseOfType, loadPersona, schedulePersonaRefresh } from '@/lib/persona'
-import { personaLine } from '@/lib/personaCopy'
 import { loadCelebratedLevel, saveCelebratedLevel, shouldCelebrate } from '@/lib/petCelebrate'
 import { type Energy, earnEnergy, energyLeft, feedOnce, loadEnergy, SATIETY_MAX } from '@/lib/petEnergy'
 import { isSaved, markDisliked, pickNext, readHot } from '@/lib/petFeed'
+import { clickLine } from '@/lib/petGreeting'
+import { prefetchGreeting, takeGreeting } from '@/lib/petGreetingLlm'
 import { canSurface, inQuietHours, loadRhythm, recordSurface, waitForNext } from '@/lib/petRhythm'
 import { levelFromEarned } from '@/lib/petSnapshot'
 import { dueTodos, snoozeTodo, timestampToClock, todayKey } from '@/lib/todo'
@@ -51,6 +52,8 @@ export function PetApp() {
   const [listKind, setListKind] = useState<'discover' | 'search'>('discover')
   const [answer, setAnswer] = useState('')
   const [line, setLine] = useState('')
+  /** 名句出处；普通句子为空 */
+  const [lineNote, setLineNote] = useState('')
   const [savedTo, setSavedTo] = useState('')
   const [starred, setStarred] = useState(false)
   const [query, setQuery] = useState('')
@@ -140,6 +143,7 @@ export function PetApp() {
     setItem(null)
     setItems([])
     setLine('')
+    setLineNote('')
     setSavedTo('')
     setStarred(false)
     setQuery('')
@@ -154,6 +158,7 @@ export function PetApp() {
   const say = (text: string, ms = 3400) => {
     clearTimers()
     setLine(text)
+    setLineNote('')
     setStageSafe('msg')
     setPose('sharing')
     hold.start(ms, () => {
@@ -901,9 +906,20 @@ export function PetApp() {
       reset()
       return
     }
-    if (stageRef.current !== 'idle') return
+    // 问候气泡显示期间再点一次直接换下一句，其他气泡阶段不打断
+    if (stageRef.current !== 'idle' && stageRef.current !== 'msg') return
     setPose('growing')
-    void loadPersona().then((p) => say(personaLine(p), 3000))
+    // 有预取好的个性化句子就优先用；没有则本地句子立即顶上，不等模型
+    const personal = takeGreeting()
+    if (personal) {
+      say(personal, 6500)
+      void prefetchGreeting(personal)
+    } else {
+      const greeting = clickLine()
+      say(greeting.text, greeting.note ? 7000 : 6500)
+      if (greeting.note) setLineNote(`—— ${greeting.note}`)
+      void prefetchGreeting(greeting.text)
+    }
     later(() => {
       setPose((p) => (p === 'growing' ? 'idle' : p))
     }, 1200)
@@ -1103,10 +1119,6 @@ export function PetApp() {
         if (e.target !== e.currentTarget || moved.current) return
         if (stageRef.current === 'list' || stageRef.current === 'search') reset()
       }}
-      onDoubleClick={() => {
-        if (stageRef.current === 'chat') return
-        window.api.showMain()
-      }}
       onContextMenu={(e) => {
         e.preventDefault()
         // 聊天面板里右键不弹菜单，避免打断输入
@@ -1257,7 +1269,16 @@ export function PetApp() {
         )}
 
         {/* 一句话反应 */}
-        {stage === 'msg' && <div>{line}</div>}
+        {stage === 'msg' && (
+          <div style={{ whiteSpace: 'pre-wrap' }}>
+            {line}
+            {lineNote && (
+              <div style={{ marginTop: 4, fontSize: 11, lineHeight: 1.5, color: '#8a96a8' }}>
+                {lineNote}
+              </div>
+            )}
+          </div>
+        )}
 
         {/* 桌宠内聊天 */}
         {stage === 'chat' && <PetChatPanel onClose={closeChatRef.current} />}
