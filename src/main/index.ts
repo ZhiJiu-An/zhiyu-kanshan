@@ -41,6 +41,9 @@ if (!gotLock) {
     if (process.platform !== 'darwin') Menu.setApplicationMenu(null)
     // 程序坞图标：开发期用项目里的图标；打包后 app 目录下没有该文件，由 bundle 的 icon.icns 提供
     if (process.platform === 'darwin') {
+      // 桌面宠物默认可能以 accessory 策略运行（不显示程序坞图标），显式恢复常规应用
+      app.setActivationPolicy('regular')
+      app.dock?.show()
       const devIcon = join(app.getAppPath(), 'resources', 'icon.png')
       if (existsSync(devIcon)) app.dock?.setIcon(devIcon)
     }
