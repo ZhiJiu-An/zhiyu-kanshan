@@ -4,8 +4,10 @@
  */
 import { PanelLeft, Sparkles } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
-import type { Conversation } from '@/db'
+import type { KnowledgeCard } from '@shared/types'
+import { type Conversation, db } from '@/db'
 import { useChat } from '@/stores/chat'
+import CardPicker from '../chat/CardPicker'
 import ChatComposer from '../chat/ChatComposer'
 import ChatMessageItem from '../chat/ChatMessageItem'
 import ConfirmDialog from '../chat/ConfirmDialog'
@@ -30,12 +32,18 @@ export default function ChatPage({ notify, onConfigure }: Props) {
   const currentId = useChat((s) => s.currentId)
   const messages = useChat((s) => s.messages)
   const streaming = useChat((s) => s.streaming)
+  const searching = useChat((s) => s.searching)
+  const searchNote = useChat((s) => s.searchNote)
 
   const [input, setInput] = useState('')
   const [model, setModel] = useState('')
   const [ready, setReady] = useState(false)
   const [checked, setChecked] = useState(false)
   const [sideOpen, setSideOpen] = useState(false)
+  /** 知识卡选择器是否展开 */
+  const [pickerOpen, setPickerOpen] = useState(false)
+  /** 已引用卡的完整数据，用于输入区上方的 chip */
+  const [refCards, setRefCards] = useState<KnowledgeCard[]>([])
   /** 待删除的会话：用应用内弹窗二次确认，不用 Electron 原生 confirm */
   const [toDelete, setToDelete] = useState<Conversation | null>(null)
   /** 浏览器预览与桌面端各有自己的本地库，数据本来就不互通 */
@@ -90,15 +98,45 @@ export default function ChatPage({ notify, onConfigure }: Props) {
   }, [messages])
 
   const current = conversations.find((c) => c.id === currentId) ?? null
+  const cardIds = current?.cardIds ?? []
+  /** 引用列表用 join 后的字符串做依赖，避免数组每次都是新引用 */
+  const cardKey = cardIds.join(',')
+
+  // 会话里只存了卡的 id，这里补上标题等内容用于展示；卡被删掉就跳过
+  useEffect(() => {
+    const ids = cardKey ? cardKey.split(',') : []
+    if (ids.length === 0) {
+      setRefCards([])
+      return
+    }
+    let live = true
+    void Promise.all(ids.map((id) => db.cards.get(id))).then((rows) => {
+      if (live) setRefCards(rows.filter((c): c is KnowledgeCard => Boolean(c)))
+    })
+    return () => {
+      live = false
+    }
+  }, [cardKey])
+
+  const toggleCard = (id: string) => {
+    const next = cardIds.includes(id) ? cardIds.filter((x) => x !== id) : [...cardIds, id]
+    void useChat.getState().setCardRefs(next)
+  }
+
+  const removeCard = (id: string) => {
+    void useChat.getState().setCardRefs(cardIds.filter((x) => x !== id))
+  }
 
   const create = () => {
     void useChat.getState().createConversation()
     setSideOpen(false)
+    setPickerOpen(false)
   }
 
   const select = (id: string) => {
     void useChat.getState().selectConversation(id)
     setSideOpen(false)
+    setPickerOpen(false)
   }
 
   const rename = (id: string, title: string) => {
@@ -141,7 +179,11 @@ export default function ChatPage({ notify, onConfigure }: Props) {
       ? '还没配置模型，暂时不能发送。'
       : streaming
         ? '看山正在回答，可以随时点停止。'
-        : 'Enter 发送，Shift + Enter 换行。'
+        : searching
+          ? '正在查全网资料…'
+          : searchNote
+            ? `${searchNote}，这次先基于已有内容回答。`
+            : 'Enter 发送，Shift + Enter 换行。'
 
   return (
     <div className="chat-page">
@@ -230,14 +272,31 @@ export default function ChatPage({ notify, onConfigure }: Props) {
           )}
         </div>
 
+        {pickerOpen && (
+          <div className="chat-picker">
+            <CardPicker
+              selected={cardIds}
+              onToggle={toggleCard}
+              onClose={() => setPickerOpen(false)}
+            />
+          </div>
+        )}
+
         <ChatComposer
           value={input}
           onChange={setInput}
           onSend={() => void send()}
           onStop={() => void useChat.getState().stopGenerating()}
           streaming={streaming}
+          searching={searching}
           canSend={ready && checked}
           hint={hint}
+          cards={refCards}
+          onRemoveCard={removeCard}
+          pickerOpen={pickerOpen}
+          onTogglePicker={() => setPickerOpen((v) => !v)}
+          webSearch={Boolean(current?.webSearch)}
+          onToggleWebSearch={(on) => void useChat.getState().setWebSearch(on)}
         />
       </section>
 

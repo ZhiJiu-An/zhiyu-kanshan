@@ -457,6 +457,74 @@ describe('会话与消息纳入备份', () => {
   })
 })
 
+describe('聊天增强字段随备份往返', () => {
+  const conv = (id: string): Conversation => ({
+    id,
+    title: `会话 ${id}`,
+    model: 'deepseek-chat',
+    createdAt: 1,
+    updatedAt: 2,
+    messageCount: 2,
+    cardIds: ['c1', 'c2'],
+    webSearch: true
+  })
+  const msg = (id: string, conversationId: string): ChatMessage => ({
+    id,
+    conversationId,
+    role: 'assistant',
+    content: `内容 ${id}`,
+    createdAt: 1,
+    status: 'done',
+    references: [
+      { kind: 'card', id: 'c1', title: '注意力机制' },
+      { kind: 'web', title: '全网资料', url: 'https://z.cn/a', site: '知乎' }
+    ],
+    augmentNote: '这次没搜到全网资料（搜索超时）'
+  })
+
+  it('导出后再解析，引用选择与消息参考都保留', async () => {
+    fake.conversations.seed([conv('c1')])
+    fake.messages.seed([msg('m1', 'c1')])
+
+    const exported = await collectBackup({})
+    const parsed = parseBackup(JSON.parse(JSON.stringify(exported)))
+
+    expect(parsed.payload.conversations[0].cardIds).toEqual(['c1', 'c2'])
+    expect(parsed.payload.conversations[0].webSearch).toBe(true)
+    expect(parsed.payload.messages[0].references).toHaveLength(2)
+    expect(parsed.payload.messages[0].augmentNote).toBe('这次没搜到全网资料（搜索超时）')
+  })
+
+  it('缺少增强字段的旧备份按未设置处理，导入不报错', async () => {
+    const parsed = parseBackup({
+      format: BACKUP_FORMAT,
+      version: 4,
+      db: {
+        cards: [],
+        readingItems: [],
+        visits: [],
+        todos: [],
+        conversations: [
+          { id: 'c1', title: '旧会话', model: 'm', createdAt: 1, updatedAt: 2, messageCount: 1 }
+        ],
+        messages: [
+          { id: 'm1', conversationId: 'c1', role: 'assistant', content: '旧内容', createdAt: 1, status: 'done' }
+        ],
+        kv: []
+      }
+    })
+
+    await expect(applyBackup(parsed.payload, 'merge')).resolves.toBeTruthy()
+
+    const [row] = await fake.conversations.toArray()
+    expect(row.cardIds).toBeUndefined()
+    expect(row.webSearch).toBeUndefined()
+    const [m] = await fake.messages.toArray()
+    expect(m.references).toBeUndefined()
+    expect(m.augmentNote).toBeUndefined()
+  })
+})
+
 describe('backupFileName', () => {
   it('带零填充的日期', () => {
     expect(backupFileName(new Date(2026, 0, 5))).toBe('kanshan-backup-20260105.json')

@@ -54,3 +54,21 @@ describe('buildContext', () => {
     expect(turns).toHaveLength(3)
   })
 })
+
+describe('引用块', () => {
+  it('引用块紧跟人格之后，且不占 12 条窗口', () => {
+    const history = Array.from({ length: 30 }, (_, i) => msg(i + 1))
+    const turns = buildContext(history, '继续', CONTEXT_LIMIT, null, '【知识卡】\n- 标题：注意力机制')
+
+    expect(turns[0].role).toBe('system')
+    expect(turns[1]).toEqual({ role: 'system', content: '【知识卡】\n- 标题：注意力机制' })
+    expect(turns[2].content).toBe('第 19 条')
+    expect(turns).toHaveLength(1 + 1 + CONTEXT_LIMIT + 1)
+  })
+
+  it('没有引用块时保持原来的三段结构', () => {
+    const turns = buildContext([msg(1)], '继续', CONTEXT_LIMIT, null, null)
+    expect(turns.map((t) => t.role)).toEqual(['system', 'user', 'user'])
+    expect(turns[1].content).toBe('第 1 条')
+  })
+})

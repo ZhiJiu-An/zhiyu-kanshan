@@ -45,7 +45,7 @@ const fake = vi.hoisted(() => {
   return {
     conversations: new FakeTable(),
     messages: new FakeTable(),
-    cards: { toArray: async () => [] },
+    cards: new FakeTable(),
     kv: (() => {
       const rows = new Map<string, Row>()
       return {
@@ -72,12 +72,15 @@ const fake = vi.hoisted(() => {
 
 vi.mock('@/db', () => ({ db: fake }))
 
-import { useChat } from './chat'
+import { SEARCH_TIMEOUT_MS, useChat } from './chat'
 
 type LlmImpl = (requestId: string, messages: { role: string; content: string }[]) => Promise<any>
+type SearchImpl = (q: string, count: number, scope: string) => Promise<any>
 
 const chunkHandlers = new Set<(p: { requestId: string; chunk: string }) => void>()
 let impl: LlmImpl = async () => ({ ok: true })
+let searchImpl: SearchImpl = async () => ({ items: [] })
+let searchCalls = 0
 let lastMessages: { role: string; content: string }[] = []
 
 const api = {
@@ -90,7 +93,11 @@ const api = {
     lastMessages = messages
     return impl(requestId, messages)
   },
-  llmCancel: async () => true
+  llmCancel: async () => true,
+  search: async (q: string, count: number, scope: string) => {
+    searchCalls += 1
+    return searchImpl(q, count, scope)
+  }
 }
 
 function emitChunk(requestId: string, chunk: string) {
@@ -113,17 +120,22 @@ const seed = (conversationId: string, count: number) => {
 beforeEach(() => {
   fake.conversations.clear()
   fake.messages.clear()
+  fake.cards.clear()
   fake.kv.clear()
   chunkHandlers.clear()
   lastMessages = []
   impl = async () => ({ ok: true })
+  searchImpl = async () => ({ items: [] })
+  searchCalls = 0
   vi.stubGlobal('window', { api })
   useChat.setState({
     conversations: [],
     currentId: null,
     messages: [],
     loading: false,
-    streaming: false
+    streaming: false,
+    searching: false,
+    searchNote: null
   })
 })
 
@@ -248,8 +260,7 @@ describe('流式与停止', () => {
 })
 
 describe('会话管理', () => {
-  it('删除会话时连同消息一起删掉', async () => {
-    await fake.conversations.put({
+  it('删除会话时连同消息一起删掉', async () => {    await fake.conversations.put({
       id: 'a',
       title: '会话 A',
       model: 'chat-test',
@@ -273,5 +284,179 @@ describe('会话管理', () => {
     expect(await useChat.getState().renameConversation(id, '桌面应用调研')).toBe(true)
     expect((await fake.conversations.get(id))?.title).toBe('桌面应用调研')
     expect(await useChat.getState().renameConversation(id, '  ')).toBe(false)
+  })
+})
+
+const cardRow = (id: string, title: string) => ({
+  id,
+  title,
+  conclusion: '结论',
+  points: ['要点一', '要点二'],
+  source: { url: 'https://z.cn/c' }
+})
+
+const webItem = {
+  Title: '新模型发布',
+  Url: 'https://example.com/a',
+  Summary: '一段摘要',
+  SiteName: 'example.com'
+}
+
+const seedConversations = async () => {
+  await fake.conversations.put({
+    id: 'a',
+    title: '会话 A',
+    model: 'chat-test',
+    createdAt: 1,
+    updatedAt: 2,
+    messageCount: 0
+  })
+  await fake.conversations.put({
+    id: 'b',
+    title: '会话 B',
+    model: 'chat-test',
+    createdAt: 1,
+    updatedAt: 1,
+    messageCount: 0
+  })
+  await useChat.getState().load()
+}
+
+describe('引用与搜索开关', () => {
+  it('选卡不改变会话排序，也不更新 updatedAt', async () => {
+    await seedConversations()
+    await useChat.getState().selectConversation('b')
+    const before = useChat.getState().conversations.map((c) => c.id)
+
+    await useChat.getState().setCardRefs(['k1', 'k2'])
+
+    expect(useChat.getState().conversations.map((c) => c.id)).toEqual(before)
+    const row = await fake.conversations.get('b')
+    expect(row?.cardIds).toEqual(['k1', 'k2'])
+    expect(row?.updatedAt).toBe(1)
+  })
+
+  it('最多保留 3 张卡', async () => {
+    await seedConversations()
+    await useChat.getState().selectConversation('a')
+    await useChat.getState().setCardRefs(['k1', 'k2', 'k3', 'k4'])
+    expect((await fake.conversations.get('a'))?.cardIds).toEqual(['k1', 'k2', 'k3'])
+  })
+
+  it('切换会话后引用与开关互不影响', async () => {
+    await seedConversations()
+    await useChat.getState().selectConversation('a')
+    await useChat.getState().setCardRefs(['k1'])
+    await useChat.getState().setWebSearch(true)
+
+    await useChat.getState().selectConversation('b')
+    const b = useChat.getState().conversations.find((c) => c.id === 'b')
+    expect(b?.cardIds).toBeUndefined()
+    expect(b?.webSearch).toBeUndefined()
+
+    await useChat.getState().selectConversation('a')
+    const a = useChat.getState().conversations.find((c) => c.id === 'a')
+    expect(a?.cardIds).toEqual(['k1'])
+    expect(a?.webSearch).toBe(true)
+  })
+})
+
+describe('全网搜索', () => {
+  beforeEach(async () => {
+    impl = async (requestId) => {
+      emitChunk(requestId, '好的')
+      return { ok: true }
+    }
+    await useChat.getState().createConversation()
+    await useChat.getState().setWebSearch(true)
+  })
+
+  it('成功时把结果注入上下文并记录参考', async () => {
+    searchImpl = async () => ({ items: [webItem] })
+
+    expect(await useChat.getState().sendMessage('最近有什么新模型')).toBe('ok')
+
+    expect(searchCalls).toBe(1)
+    expect(lastMessages[1].role).toBe('system')
+    expect(lastMessages[1].content).toContain('【全网资料】')
+    expect(lastMessages[1].content).toContain('新模型发布')
+
+    const assistant = useChat.getState().messages.at(-1)
+    expect(assistant?.status).toBe('done')
+    expect(assistant?.references).toEqual([
+      { kind: 'web', title: '新模型发布', url: 'https://example.com/a', site: 'example.com' }
+    ])
+    expect(assistant?.augmentNote).toBeUndefined()
+
+    const rows = (await fake.messages.toArray()).filter((r) => r.role === 'assistant')
+    expect(rows[0]?.references?.[0]?.title).toBe('新模型发布')
+  })
+
+  it('空结果写上提示但回答照常完成', async () => {
+    searchImpl = async () => ({ items: [] })
+
+    expect(await useChat.getState().sendMessage('查不到的问题')).toBe('ok')
+
+    const assistant = useChat.getState().messages.at(-1)
+    expect(assistant?.status).toBe('done')
+    expect(assistant?.augmentNote).toContain('没搜到全网资料')
+    expect(lastMessages.filter((m) => m.role === 'system')).toHaveLength(1)
+  })
+
+  it('搜索抛错不阻断发送', async () => {
+    searchImpl = async () => {
+      throw new Error('boom')
+    }
+
+    expect(await useChat.getState().sendMessage('服务不可用')).toBe('ok')
+
+    const assistant = useChat.getState().messages.at(-1)
+    expect(assistant?.status).toBe('done')
+    expect(assistant?.augmentNote).toContain('搜索服务暂时不可用')
+    expect(useChat.getState().searching).toBe(false)
+  })
+
+  it('8 秒超时后给出提示并继续回答', async () => {
+    vi.useFakeTimers()
+    try {
+      searchImpl = () => new Promise(() => {})
+      const sending = useChat.getState().sendMessage('会超时的问题')
+      await vi.advanceTimersByTimeAsync(SEARCH_TIMEOUT_MS)
+      expect(await sending).toBe('ok')
+
+      const assistant = useChat.getState().messages.at(-1)
+      expect(assistant?.status).toBe('done')
+      expect(assistant?.augmentNote).toContain('搜索超时')
+      expect(useChat.getState().searching).toBe(false)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+})
+
+describe('参考落库与重试', () => {
+  it('重试复用已记录参考且不重新搜索', async () => {
+    await useChat.getState().createConversation()
+    await useChat.getState().setWebSearch(true)
+    searchImpl = async () => ({ items: [webItem] })
+    impl = async () => ({ ok: false, error: '超时', kind: 'timeout' })
+
+    await useChat.getState().sendMessage('第一条')
+    const failed = useChat.getState().messages.at(-1)
+    expect(failed?.status).toBe('failed')
+    expect(failed?.references).toHaveLength(1)
+    expect(searchCalls).toBe(1)
+
+    impl = async (requestId) => {
+      emitChunk(requestId, '这次好了')
+      return { ok: true }
+    }
+    expect(await useChat.getState().retry(failed?.id ?? '')).toBe('ok')
+
+    expect(searchCalls).toBe(1)
+    const done = useChat.getState().messages.at(-1)
+    expect(done?.status).toBe('done')
+    expect(done?.references?.[0]?.title).toBe('新模型发布')
+    expect(lastMessages[1].content).toContain('新模型发布')
   })
 })

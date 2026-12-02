@@ -324,6 +324,41 @@
 .button.danger-solid{background:#c0563f;border-color:#c0563f;color:#fff;box-shadow:0 4px 9px #c0563f1f}
 .button.danger-solid:hover{background:#ab4a35;border-color:#ab4a35;color:#fff}
 
+/* 聊天页补充：引用卡选择器、输入区工具与参考来源 */
+.chat-tools{display:flex;align-items:center;gap:8px;max-width:760px;margin:0 auto 8px;flex-wrap:wrap}
+.chat-tool{display:inline-flex;align-items:center;gap:5px;padding:5px 10px;border:1px solid #e4e9f1;border-radius:16px;background:#fbfcfe;color:#7b8ba3;font-size:var(--fs-micro);cursor:pointer;transition:border-color .12s,color .12s,background .12s}
+.chat-tool:hover:not(:disabled){border-color:#cfdcf7;color:#4269dc;background:#f5f9ff}
+.chat-tool.on{border-color:#cfdcf7;background:#eef4ff;color:#4269dc}
+.chat-tool:disabled{opacity:.5;cursor:default}
+.chat-tool-check{width:auto;margin:0;accent-color:#4269dc;flex:none}
+.chat-chips{display:flex;flex-wrap:wrap;gap:6px;max-width:760px;margin:0 auto 8px}
+.chat-chip{display:inline-flex;align-items:center;gap:5px;max-width:220px;padding:4px 6px 4px 9px;border:1px solid #dbe5f7;border-radius:14px;background:#f2f7ff;color:#4a679b;font-size:var(--fs-micro)}
+.chat-chip-title{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.chat-chip-x{display:grid;place-items:center;width:18px;height:18px;flex:none;border:0;border-radius:9px;background:none;color:#8ea0bb;cursor:pointer}
+.chat-chip-x:hover:not(:disabled){background:#e1ebff;color:#4269dc}
+.chat-picker{padding:10px 22px 0;background:#fff}
+.card-picker{max-width:760px;margin:0 auto;border:1px solid #e3eaf5;border-radius:12px;background:#fbfcfe;overflow:hidden}
+.card-picker-head{display:flex;align-items:center;gap:8px;padding:8px 10px;border-bottom:1px solid #eef1f6}
+.card-picker-search{display:flex;align-items:center;gap:6px;flex:1;min-width:0;padding:5px 9px;border:1px solid #e4e9f1;border-radius:8px;background:#fff;color:#a3adbb}
+.card-picker-search input{flex:1;min-width:0;border:0;background:none;outline:none;font-size:var(--fs-aux)}
+.card-picker-count{flex:none;font-size:var(--fs-micro);color:#8b99ad}
+.card-picker-warn{margin:0;padding:7px 12px;background:#fdf6ec;color:#a08050;font-size:var(--fs-micro)}
+.card-picker-empty{margin:0;padding:18px 12px;color:#a3adbb;font-size:var(--fs-aux);text-align:center}
+.card-picker-list{max-height:236px;overflow-y:auto;padding:6px;display:flex;flex-direction:column;gap:4px}
+.card-picker-item{display:flex;align-items:center;gap:8px;width:100%;padding:8px 10px;border:1px solid transparent;border-radius:8px;background:none;text-align:left;cursor:pointer}
+.card-picker-item:hover{background:#f2f7ff}
+.card-picker-item.on{border-color:#cfe0ff;background:#eef4ff}
+.card-picker-title{flex:none;max-width:45%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:var(--fs-aux);color:#4a5a74;font-weight:500}
+.card-picker-desc{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:var(--fs-micro);color:#93a0b2}
+.card-picker-badge{flex:none;padding:1px 7px;border-radius:9px;background:#dbe8ff;color:#4269dc;font-size:10px}
+.chat-refs{display:flex;flex-direction:column;gap:6px;margin-top:12px;padding-top:10px;border-top:1px dashed #e6ebf3}
+.chat-refs-note{margin:0;font-size:var(--fs-micro);color:#a08050}
+.chat-refs-group{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+.chat-refs-label{font-size:var(--fs-micro);color:#9aa6b8}
+.chat-ref-card{max-width:260px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:2px 8px;border:1px solid #e3eaf5;border-radius:10px;background:#f7f9fd;color:#6e7d92;font-size:var(--fs-micro)}
+.chat-ref-link{max-width:320px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:2px 8px;border:1px solid #dbe5f7;border-radius:10px;background:#f2f7ff;color:#4269dc;font-size:var(--fs-micro);cursor:pointer}
+.chat-ref-link:hover{background:#e6efff}
+
 /* 伙伴设置：说话风格 */
 .voice-panel{border-top:1px solid #eef1f6;margin-top:22px;padding-top:18px}
 .voice-source{display:inline-flex;background:#f4f6fa;border-radius:9px;padding:3px;gap:2px;margin:6px 0 12px}

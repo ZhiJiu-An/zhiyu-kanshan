@@ -6,13 +6,28 @@
  * 避免 IndexedDB 高频写；代价是生成中被关闭的助手消息不会留下半截内容。
  */
 import type { ChatTurn, LlmChatResult } from '@shared/contracts'
+import type { GlobalSearchItem, KnowledgeCard } from '@shared/types'
 import { create } from 'zustand'
-import { type ChatMessage, type Conversation, db } from '@/db'
+import { type ChatMessage, type ChatReference, type Conversation, db } from '@/db'
+import {
+  buildAugmentBlock,
+  cardReference,
+  MAX_CARDS,
+  MAX_WEB,
+  toWebSnippet,
+  type WebSnippet,
+  webReference
+} from '@/lib/chatAugment'
 import { loadPersona } from '@/lib/persona'
 import { loadPersonaVoice } from '@/lib/personaVoice'
 import { buildContext, type VoiceContext } from '@/lib/petPrompt'
 
 export type SendResult = 'ok' | 'empty' | 'busy' | 'missing'
+
+/** 全网搜索最多等 8 秒，超时就按「没搜到」处理，不阻断本轮回答 */
+export const SEARCH_TIMEOUT_MS = 8000
+/** 单轮最多取 5 条全网结果 */
+const SEARCH_COUNT = MAX_WEB
 
 interface ChatState {
   conversations: Conversation[]
@@ -21,12 +36,20 @@ interface ChatState {
   loading: boolean
   /** 有人正在生成：输入区据此禁用提交 */
   streaming: boolean
+  /** 正在等全网搜索：输入区据此提示，不影响继续输入 */
+  searching: boolean
+  /** 上一次搜索的失败短句，成功后为 null */
+  searchNote: string | null
 
   load: () => Promise<void>
   selectConversation: (id: string) => Promise<void>
   createConversation: () => Promise<string>
   renameConversation: (id: string, title: string) => Promise<boolean>
   deleteConversation: (id: string) => Promise<void>
+  /** 更新当前会话引用的知识卡，不改变会话排序 */
+  setCardRefs: (ids: string[]) => Promise<void>
+  /** 更新当前会话的全网搜索开关，不改变会话排序 */
+  setWebSearch: (on: boolean) => Promise<void>
   sendMessage: (text: string) => Promise<SendResult>
   stopGenerating: () => Promise<void>
   /** 失败消息就地重试：复用同一条占位，不重复写用户消息 */
@@ -62,6 +85,37 @@ async function readVoice(): Promise<VoiceContext> {
   return { setting, persona }
 }
 
+/** 按会话记录的 id 读卡片；已删掉的卡直接跳过 */
+async function readCards(ids?: string[]): Promise<KnowledgeCard[]> {
+  if (!ids?.length) return []
+  const rows = await Promise.all(ids.slice(0, MAX_CARDS).map((id) => db.cards.get(id)))
+  return rows.filter((c): c is KnowledgeCard => Boolean(c))
+}
+
+/** 带超时兜底的全网搜索；失败或空结果只回一句短话，不抛给调用方 */
+async function searchWeb(text: string): Promise<{ snippets: WebSnippet[]; note?: string }> {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  try {
+    const raw = await Promise.race([
+      window.api.search(text, SEARCH_COUNT, 'global'),
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(() => reject(new Error('timeout')), SEARCH_TIMEOUT_MS)
+      })
+    ])
+    const items = ((raw as { items?: GlobalSearchItem[] } | null)?.items ?? []) as GlobalSearchItem[]
+    if (items.length === 0) {
+      const reason = (raw as { reason?: string } | null)?.reason
+      return { snippets: [], note: reason ? `这次没搜到全网资料（${reason}）` : '这次没搜到全网资料' }
+    }
+    return { snippets: items.slice(0, MAX_WEB).map(toWebSnippet) }
+  } catch (err) {
+    const reason = err instanceof Error && err.message === 'timeout' ? '搜索超时' : '搜索服务暂时不可用'
+    return { snippets: [], note: `这次没搜到全网资料（${reason}）` }
+  } finally {
+    if (timer) clearTimeout(timer)
+  }
+}
+
 export const useChat = create<ChatState>((set, get) => {
   /** 生成结束后统一收尾：落库、刷新会话计数、解除 streaming */
   async function finish(message: ChatMessage): Promise<void> {
@@ -79,7 +133,11 @@ export const useChat = create<ChatState>((set, get) => {
     set({ streaming: false })
   }
 
-  async function generate(assistantId: string, turns: ChatTurn[]): Promise<void> {
+  async function generate(
+    assistantId: string,
+    turns: ChatTurn[],
+    augment?: { references?: ChatReference[]; note?: string }
+  ): Promise<void> {
     const assistant = get().messages.find((m) => m.id === assistantId)
     if (!assistant) return
     const requestId = uid('r')
@@ -116,6 +174,9 @@ export const useChat = create<ChatState>((set, get) => {
     else if (result.ok && current.content.trim()) next = { ...current, status: 'done' }
     else if (result.ok) next = { ...current, status: 'failed', error: 'error' }
     else next = { ...current, status: 'failed', error: result.kind ?? 'error' }
+    // 参考与搜索提示跟着消息走：成功和中断会落库，失败留在内存供重试复用
+    if (augment?.references?.length) next = { ...next, references: augment.references }
+    if (augment?.note) next = { ...next, augmentNote: augment.note }
 
     set({ messages: get().messages.map((m) => (m.id === assistantId ? next : m)) })
     await finish(next)
@@ -127,6 +188,8 @@ export const useChat = create<ChatState>((set, get) => {
     messages: [],
     loading: false,
     streaming: false,
+    searching: false,
+    searchNote: null,
 
     load: async () => {
       set({ loading: true })
@@ -217,10 +280,31 @@ export const useChat = create<ChatState>((set, get) => {
       })
     },
 
+    setCardRefs: async (ids) => {
+      let id = get().currentId
+      if (!id) id = await get().createConversation()
+      const conv = get().conversations.find((c) => c.id === id)
+      if (!conv) return
+      const next: Conversation = { ...conv, cardIds: ids.slice(0, MAX_CARDS) }
+      await db.conversations.put(next)
+      // 只换引用，不动 updatedAt，也不重排会话列表
+      set({ conversations: get().conversations.map((c) => (c.id === id ? next : c)) })
+    },
+
+    setWebSearch: async (on) => {
+      let id = get().currentId
+      if (!id) id = await get().createConversation()
+      const conv = get().conversations.find((c) => c.id === id)
+      if (!conv) return
+      const next: Conversation = { ...conv, webSearch: on }
+      await db.conversations.put(next)
+      set({ conversations: get().conversations.map((c) => (c.id === id ? next : c)) })
+    },
+
     sendMessage: async (raw) => {
       const text = raw.trim()
       if (!text) return 'empty'
-      if (get().streaming) return 'busy'
+      if (get().streaming || get().searching) return 'busy'
 
       let conversationId = get().currentId
       if (!conversationId) conversationId = await get().createConversation()
@@ -228,7 +312,6 @@ export const useChat = create<ChatState>((set, get) => {
       if (!conv) return 'missing'
 
       const history = get().messages
-      const turns = buildContext(history, text, undefined, await readVoice())
       const now = Date.now()
       const user: ChatMessage = {
         id: uid('m'),
@@ -255,6 +338,7 @@ export const useChat = create<ChatState>((set, get) => {
       }
       await db.conversations.put(nextConv)
 
+      // 先把提问放上屏，再去读书 / 搜网页，慢也不耽误看到自己的消息
       set({
         messages: [...history, user, assistant],
         currentId: conversationId,
@@ -263,7 +347,22 @@ export const useChat = create<ChatState>((set, get) => {
         )
       })
 
-      await generate(assistant.id, turns)
+      const [voice, cards] = await Promise.all([readVoice(), readCards(conv.cardIds)])
+      let web: WebSnippet[] = []
+      let note: string | undefined
+      if (conv.webSearch) {
+        set({ searching: true, searchNote: null })
+        const found = await searchWeb(text)
+        web = found.snippets
+        note = found.note
+        set({ searching: false, searchNote: note ?? null })
+      } else {
+        set({ searchNote: null })
+      }
+
+      const turns = buildContext(history, text, undefined, voice, buildAugmentBlock(cards, web))
+      const references = [...cards.map(cardReference), ...web.map(webReference)]
+      await generate(assistant.id, turns, { references, note })
       return 'ok'
     },
 
@@ -273,13 +372,24 @@ export const useChat = create<ChatState>((set, get) => {
     },
 
     retry: async (assistantId) => {
-      if (get().streaming) return 'busy'
+      if (get().streaming || get().searching) return 'busy'
       const failed = get().messages.find((m) => m.id === assistantId && m.status === 'failed')
       if (!failed) return 'missing'
       const rest = get().messages.filter((m) => m.id !== assistantId)
       const placeholder: ChatMessage = { ...failed, content: '', status: 'streaming', error: undefined }
       set({ messages: [...rest, placeholder] })
-      await generate(placeholder.id, buildContext(rest, undefined, undefined, await readVoice()))
+
+      const conv = get().conversations.find((c) => c.id === failed.conversationId)
+      const [voice, cards] = await Promise.all([readVoice(), readCards(conv?.cardIds)])
+      // 复用失败消息上已记录的网页参考，不再发起第二次搜索
+      const web: WebSnippet[] = (failed.references ?? [])
+        .filter((r) => r.kind === 'web')
+        .map((r) => ({ title: r.title, site: r.site ?? '', summary: '', url: r.url ?? '' }))
+      const augment = buildAugmentBlock(cards, web)
+      await generate(placeholder.id, buildContext(rest, undefined, undefined, voice, augment), {
+        references: failed.references,
+        note: failed.augmentNote
+      })
       return 'ok'
     }
   }

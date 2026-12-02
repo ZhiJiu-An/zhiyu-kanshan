@@ -4,6 +4,7 @@ import type { ChatMessage } from '@/db'
 import { RefreshCw } from 'lucide-react'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
+import ReferenceList from './ReferenceList'
 
 const ERROR_TEXT: Record<LlmErrorKind, string> = {
   unconfigured: '还没有配置模型，先去设置里填端点和 Key。',
@@ -62,6 +63,7 @@ export default function ChatMessageItem({ message, onRetry }: Props) {
           <span className="msg-hint">正在想…</span>
         ) : null}
         {message.status === 'streaming' && message.content && <span className="answering-caret" />}
+        <ReferenceList references={message.references} note={message.augmentNote} />
         {message.status === 'stopped' && <span className="msg-flag">已停止生成</span>}
         {message.status === 'failed' && (
           <div className="msg-error">

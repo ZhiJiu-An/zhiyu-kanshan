@@ -24,6 +24,21 @@ export interface Conversation {
   createdAt: number
   updatedAt: number
   messageCount: number
+  /** 本会话引用的知识卡，最多 3 张，顺序即展示顺序；可选字段，无需升级 Dexie */
+  cardIds?: string[]
+  /** 本会话的全网搜索开关，默认关闭 */
+  webSearch?: boolean
+}
+
+/** 一条助手消息实际用到的参考来源 */
+export interface ChatReference {
+  kind: 'card' | 'web'
+  /** 知识卡 id；网页来源可空 */
+  id?: string
+  title: string
+  url?: string
+  /** 网页来源的站点名 */
+  site?: string
 }
 
 /** 一条消息；助手消息带生成状态，用户消息恒为 done */
@@ -36,6 +51,10 @@ export interface ChatMessage {
   status: 'pending' | 'streaming' | 'done' | 'stopped' | 'failed'
   /** 失败原因归一后的枚举 */
   error?: 'unconfigured' | 'auth' | 'timeout' | 'error'
+  /** 本轮实际使用的参考来源，随消息持久化 */
+  references?: ChatReference[]
+  /** 搜索失败时给用户看的短句 */
+  augmentNote?: string
 }
 
 export class ZhiYuDB extends Dexie {

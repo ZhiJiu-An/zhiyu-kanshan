@@ -30,17 +30,20 @@ export function systemPrompt(
  * - 只取当前会话里已完成或已中断的消息，失败与生成中的都不进上下文
  * - 只保留最近 limit 条，不跨会话
  * - input 为本次输入；重试时省略，由历史里最后一条用户消息充当
+ * - augment 为引用卡与全网资料块，紧跟在人格之后，不占 12 条窗口
  */
 export function buildContext(
   messages: ChatMessage[],
   input?: string,
   limit = CONTEXT_LIMIT,
-  voice: VoiceContext | null = null
+  voice: VoiceContext | null = null,
+  augment: string | null = null
 ): ChatTurn[] {
   const usable = messages.filter((m) => m.status === 'done' || m.status === 'stopped')
   const turns: ChatTurn[] = [
     { role: 'system', content: systemPrompt(voice?.setting ?? null, voice?.persona ?? null) }
   ]
+  if (augment) turns.push({ role: 'system', content: augment })
   for (const m of usable.slice(-limit)) turns.push({ role: m.role, content: m.content })
   if (input?.trim()) turns.push({ role: 'user', content: input.trim() })
   return turns
