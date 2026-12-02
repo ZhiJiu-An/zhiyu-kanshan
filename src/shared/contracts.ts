@@ -40,6 +40,10 @@ export const ipc = {
   petCmd: 'pet:cmd',
   /** 桌宠 → 主进程：气泡出现时把窗口放大，收起时缩回去 */
   petResize: 'pet:resize',
+  /** 桌宠 → 主进程：聊天面板打开时把桌宠窗口置前并拿到键盘焦点 */
+  petFocus: 'pet:focus',
+  /** 桌宠 → 主进程：桌宠里聊完一轮，通知主窗口刷新 */
+  chatDirty: 'chat:dirty',
   /** 桌宠 → 主进程：跳到主窗口看这条的详情 */
   petDetail: 'pet:detail',
   /** 桌宠右键菜单 → 打开主窗口的设置页 */

@@ -387,6 +387,21 @@ export function registerIpc(): void {
   /** 气泡展开/收起时调整窗口大小，并告诉渲染层形象该靠哪一边 */
   ipcMain.handle(ipc.petResize, (_e, mode: unknown) => resizePet(isPetSizeMode(mode) ? mode : 'idle'))
 
+  /** 聊天面板打开：把桌宠窗口置前，输入框才能直接接收键盘 */
+  ipcMain.handle(ipc.petFocus, () => {
+    const win = getPetWindow()
+    if (!win || win.isDestroyed()) return false
+    win.show()
+    win.focus()
+    return true
+  })
+
+  /** 桌宠里聊完一轮：让主窗口重新读当前会话 */
+  ipcMain.handle(ipc.chatDirty, () => {
+    getMainWindow()?.webContents.send(ipc.storeDirty)
+    return true
+  })
+
   /** 桌宠里点「详情」：叫出主窗口并定位这一条 */
   ipcMain.handle(ipc.petDetail, (_e, url: string) => {
     const u = z.string().url().parse(url)

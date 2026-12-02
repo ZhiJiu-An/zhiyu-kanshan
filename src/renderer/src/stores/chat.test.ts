@@ -76,7 +76,7 @@ const fake = vi.hoisted(() => {
 vi.mock('@/db', () => ({ db: fake }))
 
 import { MEMORY_PREFS_KEY } from '@/lib/memories'
-import { SEARCH_TIMEOUT_MS, useChat } from './chat'
+import { PET_CHAT_TITLE, SEARCH_TIMEOUT_MS, useChat } from './chat'
 
 type LlmImpl = (requestId: string, messages: { role: string; content: string }[]) => Promise<any>
 type SearchImpl = (q: string, count: number, scope: string) => Promise<any>
@@ -720,5 +720,49 @@ describe('会话摘要', () => {
       (m) => m.role === 'system' && m.content.includes('聊过增长实验复盘')
     )
     expect(injected).toBe(true)
+  })
+})
+
+describe('桌宠固定会话', () => {
+  it('首次打开创建固定会话，再次打开复用', async () => {
+    const first = await useChat.getState().openPetChat()
+    expect((await fake.conversations.get(first))?.title).toBe(PET_CHAT_TITLE)
+    expect(useChat.getState().currentId).toBe(first)
+
+    const second = await useChat.getState().openPetChat()
+    expect(second).toBe(first)
+    const rows = (await fake.conversations.toArray()).filter((c) => c.title === PET_CHAT_TITLE)
+    expect(rows).toHaveLength(1)
+  })
+
+  it('重新开始清空消息并换一条新会话', async () => {
+    const first = await useChat.getState().openPetChat()
+    seed(first, 2)
+
+    const second = await useChat.getState().restartPetChat()
+
+    expect(second).not.toBe(first)
+    expect(await fake.conversations.get(first)).toBeUndefined()
+    expect(useChat.getState().currentId).toBe(second)
+    expect(useChat.getState().messages).toEqual([])
+    expect(await fake.messages.toArray()).toHaveLength(0)
+  })
+
+  it('流式期间刷新不覆盖正在生成的临时消息', async () => {
+    await seedConversations()
+    await useChat.getState().selectConversation('a')
+    const temp = {
+      id: 'temp',
+      conversationId: 'a',
+      role: 'assistant',
+      content: '打字中',
+      createdAt: 9,
+      status: 'streaming'
+    }
+    useChat.setState({ streaming: true, messages: [temp] as never })
+
+    await useChat.getState().refresh()
+
+    expect(useChat.getState().messages).toEqual([temp])
   })
 })

@@ -24,6 +24,7 @@ import { usePausableTimeout } from '@/lib/usePausableTimeout'
 import { PetAvatar } from './PetAvatar'
 import { Btn, Head, Title } from './PetBubbleParts'
 import { CardBubble, ListBubble, SearchBubble } from './PetBubbles'
+import PetChatPanel from './PetChatPanel'
 import { PetMenu, type PetMenuActions } from './PetMenu'
 import {
   baseName,
@@ -80,6 +81,9 @@ export function PetApp() {
 
   const stageRef = useRef<Stage>('idle')
   const closeMenuRef = useRef<() => void>(() => {})
+  const closeChatRef = useRef<() => void>(() => {})
+  /** 进聊天面板前停在哪个 stage，关闭时原样回去 */
+  const chatReturn = useRef<Stage>('idle')
   /** 打开菜单期间先等窗口切到 bubble 档，避免菜单被旧窗口高度裁掉 */
   const menuOpening = useRef(false)
   /** 菜单展开时窗口必须保持 bubble 档，其他阶段切换不能再改窗口尺寸 */
@@ -479,8 +483,15 @@ export function PetApp() {
 
   const startDrag = (e: React.MouseEvent) => {
     if (e.button !== 0) return
+    // 每次按下都重置「是否拖动过」：聊天态不走拖拽，但点形象收起仍要靠它判断，
+    // 否则上一次拖拽留下的 true 会让点击一直被吞掉
+    moved.current = false
+    // 聊天面板里要选中文字、点输入框，不做窗口拖拽
+    if (stageRef.current === 'chat') return
     // 菜单展开时，按在菜单外（形象上）先收起菜单，不触发拖拽 / 打招呼
     if (menuOpenRef.current) {
+      // 这次点击已经被菜单消费，交给后续 click 判断时不要再当成空白收起
+      moved.current = true
       closeMenuRef.current()
       return
     }
@@ -881,6 +892,15 @@ export function PetApp() {
 
   const onPetClick = () => {
     if (moved.current) return
+    if (stageRef.current === 'chat') {
+      closeChatRef.current()
+      return
+    }
+    // 发现列表与搜索态点形象也收起，和聊天的关闭手势保持一致
+    if (stageRef.current === 'list' || stageRef.current === 'search') {
+      reset()
+      return
+    }
     if (stageRef.current !== 'idle') return
     setPose('growing')
     void loadPersona().then((p) => say(personaLine(p), 3000))
@@ -932,6 +952,23 @@ export function PetApp() {
   }
   closeMenuRef.current = closeMenu
 
+  /** 打开桌宠聊天：收起菜单与定时器，窗口切到 chat 档 */
+  const openChat = () => {
+    chatReturn.current = stageRef.current === 'chat' ? 'idle' : stageRef.current
+    setMenu(false)
+    clearTimers()
+    setStageSafe('chat')
+    setPose('idle')
+  }
+
+  /** 收起聊天：回到进入前的阶段，窗口随之缩回 */
+  const closeChat = () => {
+    if (stageRef.current !== 'chat') return
+    setStageSafe(chatReturn.current === 'chat' ? 'idle' : chatReturn.current)
+    setPose('idle')
+  }
+  closeChatRef.current = closeChat
+
   const patchPetCfg = (patch: { reduced?: boolean; reminders?: PetReminders }) => {
     setPetCfg((v) => ({ ...v, ...patch }))
     void window.api.setConfig({ pet: patch }).catch(() => {})
@@ -947,6 +984,7 @@ export function PetApp() {
 
   /** 菜单只负责展示，动作统一在这里注入，便于集中处理关菜单与窗口尺寸 */
   const menuActions: PetMenuActions = {
+    chat: () => openChat(),
     discover: () => {
       setMenu(false)
       void openDiscover()
@@ -996,6 +1034,39 @@ export function PetApp() {
     }
   }, [menuOpen])
 
+  // 聊天态点面板外的空白收起。用窗口级监听而不是根节点 mouseup：
+  // 卡片 padding、根节点留白、甚至 #root 都可能是点击目标，逐层判断容易漏
+  useEffect(() => {
+    if (stage !== 'chat') return
+    const onUp = (e: MouseEvent) => {
+      if (moved.current) return
+      const el = e.target as Element | null
+      if (
+        el?.closest('[data-pet-chat]') ||
+        el?.closest('.pet-avatar-slot') ||
+        el?.closest('.pet-menu')
+      ) {
+        return
+      }
+      closeChatRef.current()
+    }
+    window.addEventListener('mouseup', onUp)
+    return () => window.removeEventListener('mouseup', onUp)
+  }, [stage])
+
+  // 聊天、发现列表、搜索结果都按 ESC 收起，和菜单的关闭手势保持一致
+  // biome-ignore lint/correctness/useExhaustiveDependencies: reset 每次渲染重建，放进依赖会反复挂载监听；只需随 stage 切换
+  useEffect(() => {
+    if (stage !== 'chat' && stage !== 'list' && stage !== 'search') return
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return
+      if (stageRef.current === 'chat') closeChatRef.current()
+      else reset()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [stage])
+
   return (
     <div
       className={[
@@ -1017,19 +1088,29 @@ export function PetApp() {
           '--pet-side-pad': `${SIDE_PAD}px`,
           '--pet-bottom-pad': `${BOTTOM_PAD}px`,
           paddingBottom: BOTTOM_PAD,
-          cursor: dragging ? 'grabbing' : 'grab',
-          userSelect: 'none',
-          WebkitUserSelect: 'none',
+          cursor: stage === 'chat' ? 'default' : dragging ? 'grabbing' : 'grab',
+          userSelect: stage === 'chat' ? 'text' : 'none',
+          WebkitUserSelect: stage === 'chat' ? 'text' : 'none',
           fontFamily:
             '"Noto Sans SC", -apple-system, BlinkMacSystemFont, "PingFang SC", "Segoe UI", sans-serif',
           fontSize: 12
         } as React.CSSProperties
       }
       onMouseDown={dragStart}
-      onMouseUp={() => stopDrag()}
-      onDoubleClick={() => window.api.showMain()}
+      onMouseUp={(e) => {
+        stopDrag()
+        // 点在气泡与形象之外的空白处收起；拖动过窗口就不算点击
+        if (e.target !== e.currentTarget || moved.current) return
+        if (stageRef.current === 'list' || stageRef.current === 'search') reset()
+      }}
+      onDoubleClick={() => {
+        if (stageRef.current === 'chat') return
+        window.api.showMain()
+      }}
       onContextMenu={(e) => {
         e.preventDefault()
+        // 聊天面板里右键不弹菜单，避免打断输入
+        if (stageRef.current === 'chat') return
         if (menuOpen) closeMenu()
         else void openMenu()
       }}
@@ -1045,8 +1126,10 @@ export function PetApp() {
         onPointerEnter={hold.pause}
         onPointerLeave={hold.resume}
         style={{
-          width: 348,
+          width: stage === 'chat' ? '100%' : 348,
           maxWidth: '100%',
+          flex: stage === 'chat' ? 1 : undefined,
+          minHeight: 0,
           marginBottom: 6,
           padding: '10px 12px 10px',
           borderRadius: 14,
@@ -1175,6 +1258,9 @@ export function PetApp() {
 
         {/* 一句话反应 */}
         {stage === 'msg' && <div>{line}</div>}
+
+        {/* 桌宠内聊天 */}
+        {stage === 'chat' && <PetChatPanel onClose={closeChatRef.current} />}
       </div>
 
       {menuOpen && (

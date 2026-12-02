@@ -3,6 +3,7 @@ import { SIDE_PAD } from '@shared/petLayout'
 import { MenuRow } from './PetBubbleParts'
 
 export interface PetMenuActions {
+  chat: () => void
   discover: () => void
   search: () => void
   feed: () => void
@@ -41,6 +42,7 @@ export function PetMenu({ side, feedEnabled, reduced, reminders, actions }: Prop
         e.stopPropagation()
       }}
     >
+      <MenuRow onClick={actions.chat}>闲聊</MenuRow>
       <MenuRow onClick={actions.discover}>发现</MenuRow>
       <MenuRow onClick={actions.search}>搜索…</MenuRow>
       {feedEnabled && <MenuRow onClick={actions.feed}>喂食</MenuRow>}

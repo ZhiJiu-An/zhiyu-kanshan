@@ -5,7 +5,7 @@ import { KNOWLEDGE_BASES } from '@shared/types'
  * 桌宠的气泡有几个形态：
  * idle 无气泡 / teaser 主动冒一条 / asking 正在讲 /
  * saved 收下了 / list 发现或搜索结果 / search 输入框 / card 单条详情 / msg 一句话 /
- * todo 待办到点提醒
+ * todo 待办到点提醒 / chat 桌宠内聊天
  */
 export type Stage =
   | 'idle'
@@ -17,6 +17,7 @@ export type Stage =
   | 'card'
   | 'msg'
   | 'todo'
+  | 'chat'
 
 /** 热榜和搜索结果字段不一样，这里统一成气泡里够用的四个字段 */
 export interface Pick {
@@ -34,9 +35,10 @@ export interface Pick {
 
 export type From = 'discover' | 'search' | 'teaser'
 
-/** 三种窗口尺寸：idle 只包住形象，compact 放一句话，bubble 放列表/详情 */
-export function modeOf(s: Stage): 'idle' | 'compact' | 'bubble' {
+/** 四种窗口尺寸：idle 只包住形象，compact 放一句话，bubble 放列表/详情，chat 放聊天面板 */
+export function modeOf(s: Stage): 'idle' | 'compact' | 'bubble' | 'chat' {
   if (s === 'idle') return 'idle'
+  if (s === 'chat') return 'chat'
   if (s === 'teaser' || s === 'msg' || s === 'saved' || s === 'todo') return 'compact'
   return 'bubble'
 }

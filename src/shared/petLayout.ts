@@ -12,11 +12,13 @@ export const SIDE_PAD = 23
 /** 形象底部与窗口底部的留白 */
 export const BOTTOM_PAD = 0
 
-/** 三档窗口尺寸：待机 / 紧凑消息 / 完整气泡 */
+/** 四档窗口尺寸：待机 / 紧凑消息 / 完整气泡 / 聊天面板 */
 export const PET_SIZES = {
   idle: { width: 214, height: 244 },
   compact: { width: 380, height: 330 },
-  bubble: { width: 380, height: 486 }
+  bubble: { width: 380, height: 486 },
+  /** 聊天面板：消息区 + 输入区，比气泡更高 */
+  chat: { width: 400, height: 560 }
 } as const
 
 export type PetSizeMode = keyof typeof PET_SIZES
@@ -25,5 +27,5 @@ export type PetSizeMode = keyof typeof PET_SIZES
 export type PetSide = 'left' | 'right'
 
 export function isPetSizeMode(value: unknown): value is PetSizeMode {
-  return value === 'idle' || value === 'compact' || value === 'bubble'
+  return value === 'idle' || value === 'compact' || value === 'bubble' || value === 'chat'
 }

@@ -7,6 +7,7 @@ import {
   type LlmChunkPayload,
   type LlmDonePayload
 } from '../shared/contracts'
+import type { PetSizeMode } from '../shared/petLayout'
 
 const api = {
   hot: (limit: number): Promise<HotResponse> => ipcRenderer.invoke(ipc.hot, { limit }),
@@ -85,8 +86,12 @@ const api = {
   petSettings: () => ipcRenderer.invoke(ipc.petSettings),
   petQuit: () => ipcRenderer.invoke(ipc.petQuit),
   /** 气泡展开/收起时告诉主进程改窗口大小，并拿回形象该靠哪一边 */
-  petResize: (mode: 'idle' | 'compact' | 'bubble'): Promise<{ side: 'left' | 'right' }> =>
+  petResize: (mode: PetSizeMode): Promise<{ side: 'left' | 'right' }> =>
     ipcRenderer.invoke(ipc.petResize, mode),
+  /** 聊天面板打开时把桌宠窗口置前并拿到键盘焦点 */
+  petFocus: (): Promise<void> => ipcRenderer.invoke(ipc.petFocus),
+  /** 桌宠里聊完一轮，通知主窗口刷新 */
+  chatDirty: (): Promise<void> => ipcRenderer.invoke(ipc.chatDirty),
   /** 右键菜单里的「发现 / 搜索 / 喂食」 */
   onPetCmd: (cb: (cmd: string) => void) => {
     const h = (_e: unknown, c: string) => cb(c)

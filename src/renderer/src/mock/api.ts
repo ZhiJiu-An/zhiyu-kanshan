@@ -230,6 +230,8 @@ export function installMockApi() {
     petSettings: async () => {},
     petQuit: async () => {},
     petResize: async () => ({ side: 'right' as const }),
+    petFocus: async () => {},
+    chatDirty: async () => {},
     onPetCmd: () => () => {},
     petDetail: async () => {},
     onMainNav: () => () => {},

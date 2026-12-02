@@ -74,11 +74,19 @@ interface ChatState {
   retry: (assistantId: string) => Promise<SendResult>
   /** 重新读一次当前会话消息（记忆管理等外部写入后同步视图） */
   refresh: () => Promise<void>
+  /** 打开桌宠面板：确保固定会话存在并切过去 */
+  openPetChat: () => Promise<string>
+  /** 重新开始桌宠会话：删掉旧会话与消息，再建一条同名的 */
+  restartPetChat: () => Promise<string>
   /** 确认一条记忆提议：写入记忆并把消息标记为已记住 */
   acceptMemoryOffer: (messageId: string) => Promise<boolean>
   /** 忽略一条记忆提议，只更新消息标记，不写入记忆 */
   dismissMemoryOffer: (messageId: string) => Promise<void>
 }
+
+/** 桌宠固定会话在 kv 里的键与标题 */
+export const PET_CHAT_KEY = 'petChatConversationId'
+export const PET_CHAT_TITLE = '和看山闲聊'
 
 const uid = (prefix: string) =>
   `${prefix}${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`
@@ -108,6 +116,22 @@ async function currentModel(): Promise<string> {
   } catch {
     return ''
   }
+}
+
+/** 建一条桌宠固定会话并记进 kv；只落库，视图由调用方切换 */
+async function createPetConversation(): Promise<Conversation> {
+  const now = Date.now()
+  const conversation: Conversation = {
+    id: uid('c'),
+    title: PET_CHAT_TITLE,
+    model: await currentModel(),
+    createdAt: now,
+    updatedAt: now,
+    messageCount: 0
+  }
+  await db.conversations.put(conversation)
+  await db.kv.put({ key: PET_CHAT_KEY, value: conversation.id, at: now })
+  return conversation
 }
 
 /** 每次发送读一次说话风格与身份：设置页改完不用重启，生成中也不会来源漂移 */
@@ -485,6 +509,45 @@ export const useChat = create<ChatState>((set, get) => {
       const id = get().currentId
       if (!id || get().streaming) return
       set({ messages: await loadMessages(id) })
+    },
+
+    openPetChat: async () => {
+      const row = await db.kv.get(PET_CHAT_KEY)
+      const saved = typeof row?.value === 'string' ? row.value : ''
+      const existing = saved ? await db.conversations.get(saved) : undefined
+      const conversation = existing ?? (await createPetConversation())
+      // 直接切，不走 selectConversation：打开桌宠不该给别的会话补摘要
+      set({
+        conversations: sortConversations([
+          conversation,
+          ...get().conversations.filter((c) => c.id !== conversation.id)
+        ]),
+        currentId: conversation.id,
+        messages: existing ? await loadMessages(conversation.id) : []
+      })
+      return conversation.id
+    },
+
+    restartPetChat: async () => {
+      const row = await db.kv.get(PET_CHAT_KEY)
+      const oldId = typeof row?.value === 'string' ? row.value : ''
+      if (oldId) {
+        if (active?.conversationId === oldId) await get().stopGenerating()
+        await db.transaction('rw', db.conversations, db.messages, async () => {
+          await db.messages.where('conversationId').equals(oldId).delete()
+          await db.conversations.delete(oldId)
+        })
+      }
+      const conversation = await createPetConversation()
+      set({
+        conversations: sortConversations([
+          conversation,
+          ...get().conversations.filter((c) => c.id !== oldId && c.id !== conversation.id)
+        ]),
+        currentId: conversation.id,
+        messages: []
+      })
+      return conversation.id
     },
 
     acceptMemoryOffer: async (messageId) => {
