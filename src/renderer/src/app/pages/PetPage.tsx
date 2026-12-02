@@ -73,7 +73,7 @@ export default function PetPage({
           <div className="showcase-stars">
             ✦ <span>✧</span> ✦
           </div>
-          <PetAvatar skin={active} state={petState} size={290} label={name} />
+          <PetAvatar skin={active} state={petState} size={290} label={name} animated={false} />
           <h2>
             {name} <span className="level">Lv.{view.level}</span>
           </h2>
