@@ -183,7 +183,7 @@ export default function PetPage({
             <div id="pet-panel-共同记忆" role="tabpanel" aria-labelledby="pet-tab-共同记忆">
               <MemoryPanel />
               <div className="panel memory-list">
-                <h2>{view.memories.length ? '我们的故事，才刚刚开始' : '还没有共同记忆'}</h2>
+                <h2>一起看过的卡</h2>
                 {view.memories.length ? (
                   view.memories.map((m) => (
                     <div className="memory" key={m.id}>
@@ -202,8 +202,8 @@ export default function PetPage({
                 ) : (
                   <div className="empty">
                     <Sparkles size={26} />
-                    <h3>还没有共同记忆</h3>
-                    <p>去发现页收下第一张知识卡，我们就有了第一段共同记忆。</p>
+                    <h3>还没有一起看过的卡</h3>
+                    <p>去发现页收下第一张知识卡，这里会留下一起看过的卡。</p>
                     <button className="button primary" onClick={() => onGo('discover')}>
                       去收一张卡
                       <ArrowRight size={15} />
