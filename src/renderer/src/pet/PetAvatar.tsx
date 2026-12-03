@@ -1,5 +1,5 @@
 import type { PetState } from '@shared/contracts'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 
 type Props = {
   /** 当前皮肤序号，对应 public/pets/{skin}.webp */
@@ -56,6 +56,11 @@ export function PetAvatar({ skin, state = 'idle', size, label = '看山', onClic
     () => typeof document !== 'undefined' && document.documentElement.classList.contains('reduce-motion')
   )
   const [videoFailed, setVideoFailed] = useState(false)
+  // 视频透明通道状态：pending 探测中 / ok 正常 / lost 浏览器不支持 VP9 alpha
+  const [alpha, setAlpha] = useState<'pending' | 'ok' | 'lost'>('pending')
+  // 动图 webp 兜底是否加载失败
+  const [stillAnimFailed, setStillAnimFailed] = useState(false)
+  const videoRef = useRef<HTMLVideoElement | null>(null)
 
   useEffect(() => {
     const root = document.documentElement
@@ -66,13 +71,49 @@ export function PetAvatar({ skin, state = 'idle', size, label = '看山', onClic
     return () => observer.disconnect()
   }, [])
 
-  // 只有皮肤 0 的待机有呼吸动画；其他皮肤与状态继续用静态立绘
-  const showVideo = animated && state === 'idle' && safeSkin === 0 && !reduced && !videoFailed
+  // 只有皮肤 0 的待机允许呼吸动画；其他皮肤与状态继续用静态立绘
+  const allowAnim = animated && state === 'idle' && safeSkin === 0 && !reduced
+  const showVideo = allowAnim && !videoFailed && alpha !== 'lost'
+  // 视频不可用（不支持透明通道或解码失败）时改用同款透明动图，保证仍有动画且没有黑底
+  const useStillAnim = allowAnim && (videoFailed || alpha === 'lost') && !stillAnimFailed
+
+  // 视频解码出首帧后抽一帧到画布，读左上角像素的透明度：
+  // 透明说明 alpha 正常；不透明说明浏览器丢掉了透明通道，改用动图兜底
+  useEffect(() => {
+    if (!showVideo || alpha !== 'pending') return
+    const video = videoRef.current
+    if (!video) return
+    let cancelled = false
+    const probe = () => {
+      if (cancelled || video.videoWidth === 0) return
+      try {
+        const canvas = document.createElement('canvas')
+        canvas.width = video.videoWidth
+        canvas.height = video.videoHeight
+        const ctx = canvas.getContext('2d')
+        if (!ctx) return
+        ctx.drawImage(video, 0, 0)
+        const corner = ctx.getImageData(0, 0, 2, 2).data
+        setAlpha(corner[3] > 16 ? 'lost' : 'ok')
+      } catch {
+        // 读不到像素（例如 file:// 协议下画布被污染）时按支持透明通道处理
+        setAlpha('ok')
+      }
+    }
+    if (video.readyState >= 2) probe()
+    video.addEventListener('loadeddata', probe)
+    return () => {
+      cancelled = true
+      video.removeEventListener('loadeddata', probe)
+    }
+  }, [showVideo, alpha])
+
   const content = (
     <>
       {showVideo && (
         <span className="pa-video" aria-hidden="true">
           <video
+            ref={videoRef}
             className="pa-img"
             src="./pets/0-idle.webm"
             autoPlay
@@ -80,16 +121,20 @@ export function PetAvatar({ skin, state = 'idle', size, label = '看山', onClic
             loop
             playsInline
             preload="auto"
+            style={{ opacity: alpha === 'ok' ? 1 : 0 }}
             onError={() => setVideoFailed(true)}
           />
         </span>
       )}
       <img
         className={`pa-img${state === 'idle' ? ' pa-bob' : ''}`}
-        src={`./pets/${safeSkin}.webp`}
+        src={useStillAnim ? './pets/0-idle.webp' : `./pets/${safeSkin}.webp`}
         alt={`${label} · 看山形象`}
         draggable={false}
-        style={showVideo ? { opacity: 0 } : undefined}
+        style={showVideo && alpha === 'ok' ? { opacity: 0 } : undefined}
+        onError={() => {
+          if (useStillAnim) setStillAnimFailed(true)
+        }}
       />
       {overlay === 'thinking' && (
         <span className="pa-overlay pa-thinking" aria-hidden="true">

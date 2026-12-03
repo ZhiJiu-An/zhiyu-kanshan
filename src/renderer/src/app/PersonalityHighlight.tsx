@@ -9,14 +9,15 @@ import { MIN_SAMPLE, type PersonaBlock } from '@/lib/persona'
 
 export const MOCK_PERSONALITY: { main: PersonaBlock; recent: PersonaBlock } = {
   main: {
-    type: 'INFJ',
-    axes: { EI: 38, SN: 64, TF: 41, JP: 57 },
+    type: 'INFP',
+    // 与 PersonaPanel 的示例知识分布（26 张）算出来的一致：E42 / S46 / T46 / J46
+    axes: { EI: 42, SN: 46, TF: 46, JP: 46 },
     sample: 26,
     undetermined: []
   },
   recent: {
     type: 'ENFP',
-    axes: { EI: 62, SN: 71, TF: 44, JP: 39 },
+    axes: { EI: 62, SN: 29, TF: 44, JP: 39 },
     sample: 9,
     undetermined: []
   }

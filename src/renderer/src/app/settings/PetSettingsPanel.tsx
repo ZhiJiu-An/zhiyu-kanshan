@@ -19,12 +19,19 @@ interface Props {
 }
 
 export function PetSettingsPanel({ s, patch, setPref, cfg, energy, onTogglePet, onFeed }: Props) {
+  // 浏览器演示版（mock 后端）没有真正的桌宠窗口，只渲染静态形象
+  const webDemo = (window as unknown as { __mock?: unknown }).__mock !== undefined
   return (
     <section className="panel settings-panel">
       <div className="settings-panel-head">
         <h2>伙伴设置</h2>
         <p>看山的名字、状态与陪伴方式，会同步到桌面浮宠。</p>
       </div>
+      {webDemo && (
+        <p className="settings-note">
+          Web 演示版的桌面浮宠为静态形象，不提供待机呼吸等动态效果；桌面客户端保留完整动画。
+        </p>
+      )}
       <label className="setting-row">
         <span>
           <strong>看山的名字</strong>

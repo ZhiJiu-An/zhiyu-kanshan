@@ -412,3 +412,27 @@
 .check-level.fail{background:#fbeeee;color:#c07a72}
 .check-level.running{background:#eef3fe;color:#6686c6}
 @media(max-width:760px){.check-panel{padding:15px 14px}.check-item{gap:9px;padding:14px 0}.check-copy{min-width:140px}.check-item>.button{margin-left:41px}}
+/* Web 演示版：左侧导航按视口高度紧凑排布，常见桌面高度下不再出现滚动条 */
+@media(min-width:761px){
+  .app-web .sidebar{padding:22px 17px 14px}
+  .app-web .brand{margin-bottom:24px}
+  .app-web .brand-mark{width:40px;height:44px}
+  .app-web .brand-mark img{width:63px;height:71px;margin-left:-11px;margin-top:-6px}
+  .app-web .sidebar-label{margin-bottom:8px}
+  .app-web .sidebar nav{gap:5px}
+  .app-web .sidebar nav button,.app-web .side-tool{padding:10px 14px}
+  .app-web .tools-label{margin-top:20px}
+  .app-web .sidebar-note{margin:18px 6px 14px;padding:14px 13px 6px}
+  .app-web .sidebar-note p{line-height:1.7;margin-top:7px}
+  .app-web .sidebar-bottom .side-tool{padding:10px 14px}
+  .app-web .sidebar-bottom{margin-top:auto;padding-top:16px}
+}
+/* 更矮的浏览器窗口再收一档，保证导航仍能一屏放下 */
+@media(min-width:761px) and (max-height:740px){
+  .app-web .sidebar{padding:16px 17px 10px}
+  .app-web .brand{margin-bottom:16px}
+  .app-web .sidebar nav button,.app-web .side-tool{padding:8px 14px}
+  .app-web .tools-label{margin-top:12px}
+  .app-web .sidebar-bottom{padding-top:10px}
+  .app-web .sidebar-note{display:none}
+}

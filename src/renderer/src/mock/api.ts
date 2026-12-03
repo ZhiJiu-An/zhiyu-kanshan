@@ -16,6 +16,8 @@ type DoneHandler = (p: { requestId: string; error?: string }) => void
 const chunkHandlers = new Set<ChunkHandler>()
 const doneHandlers = new Set<DoneHandler>()
 const focusHandlers = new Set<(url: string) => void>()
+/** 浏览器预览下模拟主进程的配置广播（皮肤 / 偏好） */
+const configListeners = new Set<(pet: Record<string, unknown>) => void>()
 /** 预览里的模型请求：停止时按 requestId 中止 fetch */
 const llmAborts = new Map<string, AbortController>()
 
@@ -225,11 +227,18 @@ export function installMockApi() {
     notifySaved: async () => {},
     onPetMute: () => () => {},
     onStoreDirty: () => () => {},
-    petDrag: () => {},
+    petDrag: (active: boolean) => {
+      // 浏览器演示版没有真实窗口，改为通知页面内的浮宠容器开始/结束拖动
+      window.dispatchEvent(new CustomEvent('kanshan:pet-drag', { detail: { active } }))
+    },
     petDragTick: () => {},
     petSettings: async () => {},
     petQuit: async () => {},
-    petResize: async () => ({ side: 'right' as const }),
+    petResize: async (mode: 'idle' | 'compact' | 'bubble' | 'chat') => {
+      // 同理：窗口尺寸变成页面内浮宠容器的尺寸
+      window.dispatchEvent(new CustomEvent('kanshan:pet-resize', { detail: { mode } }))
+      return { side: 'right' as const }
+    },
     petFocus: async () => {},
     chatDirty: async () => {},
     onPetCmd: () => () => {},
@@ -254,7 +263,18 @@ export function installMockApi() {
 
     getConfig: async () => store.config,
     setConfig: async (patch: Record<string, unknown>) => {
+      // pet 是嵌套对象，必须并进去而不是整体覆盖，否则换皮肤会把喂食/能量等偏好冲掉
+      const prevPet = store.config.pet as Record<string, unknown>
+      const nextPet =
+        patch.pet && typeof patch.pet === 'object'
+          ? { ...prevPet, ...(patch.pet as Record<string, unknown>) }
+          : null
       Object.assign(store.config, patch)
+      if (nextPet) {
+        store.config.pet = nextPet as typeof store.config.pet
+        // 浏览器预览没有主进程广播，这里手动通知页面内浮宠
+        for (const cb of configListeners) cb(nextPet)
+      }
       return store.config
     },
     activateModel: async (id: string) => {
@@ -270,7 +290,12 @@ export function installMockApi() {
       store.config.hasLlmKey = false
       return { ok: true, env: false }
     },
-    onConfigChanged: () => () => {},
+    onConfigChanged: (cb: (pet: Record<string, unknown>) => void) => {
+      configListeners.add(cb)
+      return () => {
+        configListeners.delete(cb)
+      }
+    },
     petVisible: async () => true,
     testLlm: async () => {
       await delay(700)

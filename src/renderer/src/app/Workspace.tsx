@@ -23,6 +23,7 @@ import { useChat } from '@/stores/chat'
 import { toUiCard } from './bridge'
 import AddModal from './components/AddModal'
 import CardModal from './components/CardModal'
+import FloatingPet from './components/FloatingPet'
 import Heading from './components/Heading'
 import Sidebar from './components/Sidebar'
 import Toast from './components/Toast'
@@ -53,6 +54,8 @@ export default function Workspace() {
   const [librarySection, setLibrarySection] = useState('收藏文章')
   const [toolbox, setToolbox] = useState(false)
   const [s, setS] = useState<Store>(load)
+  // 浏览器演示版（mock 后端）：没有真实桌宠窗口，改用页面内浮宠
+  const browserDemo = (window as unknown as { __mock?: unknown }).__mock !== undefined
   const [page, setPage] = useState<Page>('home')
   const [settingsTab, setSettingsTab] = useState<TabId | undefined>(undefined)
   const [toast, setToast] = useState('')
@@ -117,12 +120,14 @@ export default function Workspace() {
     }
   }, [])
   const refreshPetVisible = useCallback(async () => {
+    // 浏览器演示版没有真实窗口，显隐只由页面内浮宠自己维护
+    if (browserDemo) return
     try {
       setPetVisible(await window.api.petVisible())
     } catch {
       /* 浏览器预览下没有真实浮宠窗口 */
     }
-  }, [])
+  }, [browserDemo])
 
   const view: PetSnapshot = snap ?? {
     satiety: 0,
@@ -375,7 +380,7 @@ export default function Workspace() {
   }, [petTab, s.reduced])
 
   return (
-    <div className="app">
+    <div className={browserDemo ? 'app app-web' : 'app'}>
       <Sidebar
         page={page}
         mobile={mobile}
@@ -389,6 +394,13 @@ export default function Workspace() {
           setMobile(false)
         }}
         onTogglePet={async () => {
+          // 浏览器演示版没有独立窗口，直接控制页面内浮宠的显示
+          if (browserDemo) {
+            const next = !petVisible
+            setPetVisible(next)
+            notify(next ? '已唤出看山' : '已收起看山')
+            return
+          }
           try {
             if (petVisible) {
               await window.api.hidePet()
@@ -613,6 +625,7 @@ export default function Workspace() {
         />
       )}
       {toast && <Toast text={toast} onClose={() => setToast('')} />}
+      {browserDemo && petVisible && <FloatingPet />}
     </div>
   )
 }

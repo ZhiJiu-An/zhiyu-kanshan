@@ -44,7 +44,7 @@ import { PET_STYLE } from './petStyle'
 /** 待办闹钟「稍后再说」的顺延时长 */
 const SNOOZE_MS = 5 * 60_000
 
-export function PetApp() {
+export function PetApp({ staticPet = false }: { staticPet?: boolean } = {}) {
   const [pose, setPose] = useState<PetState>('idle')
   const [stage, setStage] = useState<Stage>('idle')
   const [item, setItem] = useState<Pick | null>(null)
@@ -1295,7 +1295,14 @@ export function PetApp() {
       )}
 
       <div className="pet-avatar-slot">
-        <PetAvatar skin={petCfg.skin} state={pose} size={AVATAR_W} label="看山" onClick={onPetClick} />
+        <PetAvatar
+          skin={petCfg.skin}
+          state={pose}
+          size={AVATAR_W}
+          label="看山"
+          onClick={onPetClick}
+          animated={!staticPet}
+        />
         {petCfg.reduced && celebrating && <span className="pet-lv">Lv.{level}</span>}
       </div>
     </div>

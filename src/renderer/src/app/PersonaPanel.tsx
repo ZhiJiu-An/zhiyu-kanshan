@@ -11,9 +11,26 @@ import { useEffect, useMemo } from 'react'
 import { AXES, MIN_SAMPLE, type PersonaBlock, statusChips } from '@/lib/persona'
 import { ANCHOR_TYPES, groupOf } from '@/lib/personaCopy'
 import { useApp } from '@/stores/app'
+import { MOCK_PERSONALITY } from './PersonalityHighlight'
+
+/** 浏览器演示版的示例知识分布：合计 26 张，与 MOCK_PERSONALITY.main.sample 对齐 */
+const DEMO_DIST: Record<string, number> = {
+  tech: 4,
+  learning: 4,
+  product: 2,
+  humanities: 5,
+  business: 2,
+  emotion: 3,
+  life: 4,
+  edu: 2
+}
+const DEMO_TOTAL = 26
 
 export default function PersonaPanel() {
   const { persona, cards, loadPersona, refreshPersona } = useApp()
+  // 浏览器演示版没有真实知识卡，这里补一套示例人格（主人格 + 近 30 天）
+  const webDemo = (window as unknown as { __mock?: unknown }).__mock !== undefined
+  const demo = webDemo && !persona?.main
 
   useEffect(() => {
     void loadPersona()
@@ -21,6 +38,13 @@ export default function PersonaPanel() {
   }, [loadPersona, refreshPersona])
 
   const dist = useMemo(() => {
+    if (demo) {
+      const rows = KNOWLEDGE_BASES.filter((b) => b.id !== 'inbox').map((b) => {
+        const count = DEMO_DIST[b.id] ?? 0
+        return { id: b.id, name: b.name, count, pct: Math.round((count / DEMO_TOTAL) * 100) }
+      })
+      return { rows, total: DEMO_TOTAL }
+    }
     const counts = new Map<string, number>()
     let total = 0
     for (const c of cards) {
@@ -33,10 +57,10 @@ export default function PersonaPanel() {
       return { id: b.id, name: b.name, count, pct: total ? Math.round((count / total) * 100) : 0 }
     })
     return { rows, total }
-  }, [cards])
+  }, [cards, demo])
 
-  const main = persona?.main ?? null
-  const recent = persona?.recent ?? null
+  const main = persona?.main ?? (demo ? MOCK_PERSONALITY.main : null)
+  const recent = persona?.recent ?? (demo ? MOCK_PERSONALITY.recent : null)
   const chips = statusChips(persona)
   /** 收件箱不参与人格计算，单独告知用户有多少张未计入 */
   const inboxCount = useMemo(() => cards.filter((c) => c.baseId === 'inbox').length, [cards])
@@ -51,6 +75,7 @@ export default function PersonaPanel() {
           <div style={{ display: 'flex', alignItems: 'baseline', gap: 12, marginTop: 6 }}>
             <strong style={{ fontSize: 30, letterSpacing: 4 }}>{main.type ?? '——'}</strong>
             <span className="fine-print">长期 · {main.sample} 张</span>
+            {demo && <span className="mini-tag">演示数据</span>}
           </div>
           {recent && (
             <p className="fine-print" style={{ marginTop: 4 }}>

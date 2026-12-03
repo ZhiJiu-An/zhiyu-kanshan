@@ -52,7 +52,11 @@ export default function PetPage({
   onGo
 }: Props) {
   const active = preview ?? skin
+  // 浏览器演示版的桌面浮宠是静态形象，这里顺带说明一下
+  const webDemo = (window as unknown as { __mock?: unknown }).__mock !== undefined
 
+  // 性格演示数据只在 Web 演示版使用，桌面端没有真实人格时保持「观察中」
+  const demoPersona = webDemo && !persona?.main
   return (
     <>
       <Heading
@@ -107,14 +111,17 @@ export default function PetPage({
               </button>
             </div>
           )}
-          <div className="showcase-status">当前状态：{petStateLabel[petState]} · 外观不会改变性格</div>
+          <div className="showcase-status">
+            当前状态：{petStateLabel[petState]} · 外观不会改变性格
+            {webDemo ? ' · Web 演示版仅提供静态形象' : ''}
+          </div>
         </section>
         <section>
           <div className="pet-metrics">
             <PersonalityHighlight
-              main={persona?.main ?? MOCK_PERSONALITY.main}
-              recent={persona?.main ? (persona.recent ?? null) : MOCK_PERSONALITY.recent}
-              demo={!persona?.main}
+              main={persona?.main ?? (demoPersona ? MOCK_PERSONALITY.main : null)}
+              recent={persona?.main ? (persona.recent ?? null) : demoPersona ? MOCK_PERSONALITY.recent : null}
+              demo={demoPersona}
               onOpen={onOpenPersonality}
             />
             {[
@@ -167,7 +174,7 @@ export default function PetPage({
                   onClick={() => onPreview(i)}
                   style={{ background: sk.color }}
                 >
-                  <PetAvatar skin={i} state="idle" size={64} label={sk.name} />
+                  <PetAvatar skin={i} state="idle" size={64} label={sk.name} animated={false} />
                   <strong>{sk.name}</strong>
                   <small>{skin === i ? '✓ 正在穿着' : preview === i ? '试穿中' : '点击试穿'}</small>
                 </button>
