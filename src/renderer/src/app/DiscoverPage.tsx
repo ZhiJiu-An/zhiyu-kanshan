@@ -1,5 +1,5 @@
 import type { QuotaItem } from '@shared/types'
-import { ArrowRight, ChevronLeft, ChevronRight, Compass, Flame, Globe, Search } from 'lucide-react'
+import { ArrowRight, ChevronLeft, ChevronRight, Compass, Flame, Globe, RefreshCw, Search } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { buildCard } from '@/lib/card'
 import { useApp } from '@/stores/app'
@@ -340,6 +340,20 @@ export default function DiscoverPage({ notify, initialSearch, focusTarget }: Dis
           )}
         </h2>
         {feed.mode === 'hot' && hotUpdated && <span className="muted">更新于 {hotUpdated}</span>}
+        {feed.mode === 'hot' &&
+          (feed.demo ? (
+            <button
+              className="text-button discover-source is-demo"
+              type="button"
+              title={feed.reason || '热榜接口不可用，当前展示本地快照'}
+              onClick={() => void feed.loadHot(true)}
+            >
+              <RefreshCw size={13} />
+              本地快照 · {feed.reason ? feed.reason.slice(0, 24) : '接口不可用'} · 重试
+            </button>
+          ) : (
+            <span className="muted discover-source">真实接口</span>
+          ))}
         <div className="heading-actions">
           {feed.mode !== 'hot' && (
             <button className="text-button" onClick={() => void feed.loadHot()}>

@@ -128,7 +128,7 @@ export interface DiscoverFeed {
   reason: string
   fail: string
   clearFail: () => void
-  loadHot: () => Promise<void>
+  loadHot: (force?: boolean) => Promise<void>
   searchZhihu: (q: string) => Promise<void>
   supplementGlobal: () => Promise<void>
 }
@@ -156,12 +156,12 @@ export function useDiscoverFeed(onQuotaConsumed?: () => void): DiscoverFeed {
     setReason(res.reason ?? '')
   }, [])
 
-  const loadHot = useCallback(async () => {
+  const loadHot = useCallback(async (force = false) => {
     setLoading(true)
     setFail('')
     setTopic('all')
     try {
-      const res = await cached('hot', 30 * 60_000, () => window.api.hot(30))
+      const res = await cached('hot', 30 * 60_000, () => window.api.hot(30), { force })
       setItems(res.items.map(mapHot))
       setGlobalItems([])
       setMode('hot')

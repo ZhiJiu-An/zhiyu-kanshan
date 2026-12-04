@@ -20,7 +20,10 @@ export class SearchCache {
     if (hit && this.now() - hit.at < this.ttlMs) return hit.value as T
 
     const value = await load()
-    this.store.set(key, { at: this.now(), value })
+    // 演示/兜底结果不进缓存，避免接口恢复后十分钟内仍看到快照
+    if ((value as { demo?: boolean } | null)?.demo !== true) {
+      this.store.set(key, { at: this.now(), value })
+    }
     return value
   }
 

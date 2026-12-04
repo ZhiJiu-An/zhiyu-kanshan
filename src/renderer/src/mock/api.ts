@@ -9,6 +9,17 @@
  */
 import type { ChatTurn, LlmChatResult } from '@shared/contracts'
 import type { KnowledgeCard, QuotaItem } from '@shared/types'
+import {
+  chunkText,
+  OFFLINE_REASON,
+  offlineAnswer,
+  offlineGlobalSearch,
+  offlineHot,
+  offlineLlmReply,
+  offlineQuota,
+  offlineSearch,
+  wait
+} from './offline'
 
 type ChunkHandler = (p: { requestId: string; chunk: string }) => void
 type DoneHandler = (p: { requestId: string; error?: string }) => void
@@ -49,6 +60,23 @@ async function devGet<T>(route: string, params: Record<string, string | number> 
   return (await res.json()) as T
 }
 
+/** 探测 dev server 的 /__api 是否可用：静态部署时探测不到，改走离线演示数据 */
+let devApiProbe: Promise<boolean> | null = null
+function hasDevApi(): Promise<boolean> {
+  if (!devApiProbe) {
+    devApiProbe = (async () => {
+      if (!/^https?:$/.test(location.protocol)) return false
+      try {
+        const res = await fetch('/__api/ping', { headers: { accept: 'application/json' } })
+        return (res.headers.get('content-type') ?? '').includes('application/json')
+      } catch {
+        return false
+      }
+    })()
+  }
+  return devApiProbe
+}
+
 const store = {
   config: {
     demoMode: false,
@@ -82,10 +110,17 @@ export function installMockApi() {
 
   const api = {
     hot: async (limit: number) => {
+      if (!(await hasDevApi())) {
+        return { items: offlineHot(limit), demo: true, reason: OFFLINE_REASON, fetchedAt: Date.now() }
+      }
       const res = await devGet<{ items: unknown[]; fetchedAt?: number }>('hot', { limit })
       return { items: res.items, demo: false, reason: '', fetchedAt: res.fetchedAt ?? Date.now() }
     },
     search: async (query: string, count: number, scope: 'zhihu' | 'global' = 'zhihu') => {
+      if (!(await hasDevApi())) {
+        const items = scope === 'global' ? offlineGlobalSearch(query, count) : offlineSearch(query, count)
+        return { items, demo: true, reason: OFFLINE_REASON, scope }
+      }
       const res = await devGet<{ items: unknown[] }>('search', { query, count, scope })
       return { ...res, demo: false, reason: '', scope }
     },
@@ -97,11 +132,20 @@ export function installMockApi() {
         return { items: [], demo: true, reason: e instanceof Error ? e.message : String(e) }
       }
     },
-    quota: async () => devGet<QuotaItem[]>('quota'),
+    quota: async () => (await hasDevApi() ? devGet<QuotaItem[]>('quota') : offlineQuota()),
 
     answer: (query: string) => {
       const requestId = `web-${Date.now()}`
       const done = (async () => {
+        // 静态部署没有后端：用示例回答模拟流式输出
+        if (!(await hasDevApi())) {
+          for (const piece of chunkText(offlineAnswer(query))) {
+            await wait(45)
+            emit(chunkHandlers as never, { requestId, chunk: piece })
+          }
+          emit(doneHandlers as never, { requestId })
+          return { ok: true }
+        }
         const res = await fetch(`/__api/answer?${new URLSearchParams({ query, model: 'zhida-fast-1p5' })}`)
         if (!res.ok) {
           const text = await res.text()
@@ -151,6 +195,16 @@ export function installMockApi() {
       llmAborts.set(requestId, ctrl)
       return (async (): Promise<LlmChatResult> => {
         try {
+          // 静态部署没有后端：用示例回复模拟流式输出，保证聊天页可用
+          if (!(await hasDevApi())) {
+            const lastUser = [...messages].reverse().find((m) => m.role === 'user')?.content ?? ''
+            for (const piece of chunkText(offlineLlmReply(lastUser))) {
+              if (ctrl.signal.aborted) return { ok: true, stopped: true }
+              await wait(35)
+              emit(chunkHandlers as never, { requestId, chunk: piece })
+            }
+            return { ok: true }
+          }
           if (!/^https?:$/.test(location.protocol)) {
             throw new Error('浏览器预览需要 dev server：请用 npm run dev:ui')
           }

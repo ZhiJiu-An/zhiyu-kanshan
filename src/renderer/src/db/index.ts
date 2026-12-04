@@ -169,13 +169,33 @@ function isEmptyResult(value: unknown): boolean {
   return Array.isArray(items) && items.length === 0
 }
 
+/** 演示/兜底结果不进出缓存：否则一次接口失败会把「本地快照」锁在页面上，配好 Key 也看不到真实数据 */
+function isFallbackResult(value: unknown): boolean {
+  return (value as { demo?: boolean } | null)?.demo === true
+}
+
 /** 热榜缓存：当天内不重复消耗额度（额度只有 2 次/天） */
-export async function cached<T>(key: string, ttlMs: number, fn: () => Promise<T>): Promise<T> {
+export async function cached<T>(
+  key: string,
+  ttlMs: number,
+  fn: () => Promise<T>,
+  opts: { force?: boolean } = {}
+): Promise<T> {
   // 浏览器预览（假后端）时不做缓存，改 mock 数据刷新就能看到
   if ((window as unknown as { __mock?: unknown }).__mock) return fn()
-  const hit = await db.kv.get(key)
-  if (hit && !isEmptyResult(hit.value) && Date.now() - hit.at < ttlMs) return hit.value as T
+  if (!opts.force) {
+    const hit = await db.kv.get(key)
+    if (
+      hit &&
+      !isEmptyResult(hit.value) &&
+      !isFallbackResult(hit.value) &&
+      Date.now() - hit.at < ttlMs
+    )
+      return hit.value as T
+  }
   const value = await fn()
-  if (!isEmptyResult(value)) await db.kv.put({ key, value, at: Date.now() })
+  if (!isEmptyResult(value) && !isFallbackResult(value)) {
+    await db.kv.put({ key, value, at: Date.now() })
+  }
   return value
 }

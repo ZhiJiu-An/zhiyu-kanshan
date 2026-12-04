@@ -43,7 +43,7 @@ import {
   resizePet,
   tickPetDrag
 } from './windows'
-import { answerStream, runJson, searchGlobal, searchZhihu } from './zhihu-cli'
+import { answerStream, cliPath, runJson, searchGlobal, searchZhihu } from './zhihu-cli'
 
 const DEMO_HINT = '【演示模式】使用本地快照，未调用真实接口'
 const CHAT_DEMO = `${DEMO_HINT}\n\n我现在只能本地示例回答。在设置里配置模型后，这里会换成模型逐字返回的内容。`
@@ -76,6 +76,7 @@ export function registerIpc(): void {
       })
       return { items: tagTopics(value.slice(0, limit)), demo: false, reason: '', fetchedAt: at }
     } catch (err) {
+      log.warn('hot', `真实接口失败，改用本地快照：${String(err)}（CLI: ${cliPath()}）`)
       return {
         items: tagTopics(fixtureHot().slice(0, limit)),
         demo: true,
@@ -104,6 +105,7 @@ export function registerIpc(): void {
       const items = await searchZhihu(query, n)
       return { items: tagTopics(items), demo: false, reason: '', scope }
     } catch (err) {
+      log.warn('search', `真实接口失败，改用本地快照：${String(err)}`)
       return { items: fallback(), demo: true, reason: String(err), scope }
     }
   })

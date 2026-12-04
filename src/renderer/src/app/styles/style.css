@@ -19,6 +19,9 @@
 .answering-caret{display:inline-block;width:2px;height:13px;background:#7f9ee0;vertical-align:-2px;margin-left:2px;animation:blink 1s steps(2) infinite}
 @keyframes blink{50%{opacity:0}}
 .follow-up{display:flex;gap:8px;margin:16px 0;align-items:center}
+/* 热榜数据来源：真实接口 / 本地快照（可点击重试），避免静默回落让人误判 */
+.discover-source{max-width:340px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.discover-source.is-demo{color:#b07a3c}
 .follow-up input{flex:1;min-width:0;font-size:var(--fs-body)}
 .ref-groups{display:flex;flex-direction:column;gap:16px;margin:20px 0}
 .ref-group h4{margin:0 0 9px;font-size:var(--fs-aux);font-weight:600;color:#7b8798;display:flex;align-items:center;gap:8px}
