@@ -108,6 +108,8 @@ interface AnswerPanelProps {
   note: string
   demo: boolean
   reason: string
+  /** 本次回答是否带上了上一轮问答 */
+  withContext?: boolean
   background: ReferenceItem[]
   furtherReading: ReferenceItem[]
   saved: boolean
@@ -128,6 +130,7 @@ export default function AnswerPanel({
   note,
   demo,
   reason,
+  withContext = false,
   background,
   furtherReading,
   saved,
@@ -146,7 +149,10 @@ export default function AnswerPanel({
       <span className="mini-tag">{tag}</span>
       <h2>{title}</h2>
       {subtitle && <p>{subtitle}</p>}
-      <h3>看山的回答</h3>
+      <h3>
+        看山的回答
+        {withContext && <span className="mini-tag context-tag">已带上上一轮问答</span>}
+      </h3>
 
       <AnswerBody
         phase={phase}

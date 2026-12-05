@@ -190,6 +190,8 @@ export function registerIpc(): void {
   /** 直答：流式回推。额度有限（100 次/天），调用前由渲染层做额度守卫。 */
   ipcMain.handle(ipc.answer, async (event, raw) => {
     const { query, model, requestId } = AnswerArgs.parse(raw)
+    // 只记长度与是否带上下文，不记内容：用于排查 Windows 端追问丢上文的问题
+    log.info('answer', `${query.length} 字 · 含上文=${query.includes('上一轮对话') ? '是' : '否'} · ${model}`)
     const wc = event.sender
     const pet = getPetWindow()
     pet?.webContents.send(ipc.petState, 'thinking')
@@ -212,6 +214,7 @@ export function registerIpc(): void {
       wc.send(ipc.answerDone, { requestId })
       return { ok: true, demo: false }
     } catch (err) {
+      log.warn('answer', `直答失败：${String(err)}`)
       wc.send(ipc.answerDone, { requestId, error: String(err) })
       return { ok: false, error: String(err) }
     } finally {

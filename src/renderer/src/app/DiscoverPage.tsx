@@ -315,6 +315,7 @@ export default function DiscoverPage({ notify, initialSearch, focusTarget }: Dis
           note={free.note}
           demo={free.demo}
           reason={free.reason}
+          withContext={free.withContext}
           background={free.background}
           furtherReading={free.furtherReading}
           saved={freeSaved}

@@ -16,6 +16,14 @@ export interface ReferenceItem {
 export const SUMMARY_LIMIT = 120
 /** 背景总字数上限（不含标题行号） */
 export const BACKGROUND_LIMIT = 1200
+/**
+ * 上一轮问答进入 prompt 的字数上限。
+ *
+ * 这段内容会作为 `zhihu-cli answer --query` 的命令行参数传给子进程，
+ * Windows 下命令行参数更长、转义规则也更严格，所以这里压成单行并收紧长度，
+ * 避免追问时上一轮内容在子进程侧丢失或变形。
+ */
+export const CONTEXT_LIMIT = 400
 
 /** 压平空白并截断到指定长度 */
 export function clipSummary(text: string, limit = SUMMARY_LIMIT): string {
@@ -52,7 +60,9 @@ export function buildAskQuery(question: string, refs: ReferenceItem[] = [], cont
   const q = question.trim()
   const parts: string[] = []
 
-  if (context.trim()) parts.push(`上一轮对话：\n${context.trim()}`)
+  // 上一轮问答压成单行再传：保留语义，同时规避 Windows 命令行对换行的处理差异
+  const last = clipSummary(context, CONTEXT_LIMIT)
+  if (last) parts.push(`上一轮对话：${last}`)
   if (refs.length) parts.push(`以下是知乎上的相关资料，仅供参考，不要照抄：\n${buildBackground(refs)}`)
   parts.push(`请用中文回答：${q}。先一句话给结论，再分 3 点讲清楚，不要客套话。`)
 

@@ -22,6 +22,8 @@
 /* 热榜数据来源：真实接口 / 本地快照（可点击重试），避免静默回落让人误判 */
 .discover-source{max-width:340px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .discover-source.is-demo{color:#b07a3c}
+/* 追问时明确标出「已带上上一轮问答」，便于确认上下文是否真的送出 */
+.context-tag{margin-left:8px;vertical-align:middle}
 .follow-up input{flex:1;min-width:0;font-size:var(--fs-body)}
 .ref-groups{display:flex;flex-direction:column;gap:16px;margin:20px 0}
 .ref-group h4{margin:0 0 9px;font-size:var(--fs-aux);font-weight:600;color:#7b8798;display:flex;align-items:center;gap:8px}
@@ -439,3 +441,12 @@
   .app-web .sidebar-bottom{padding-top:10px}
   .app-web .sidebar-note{display:none}
 }
+
+/* 次级页签：性格 / 共同记忆内部的分页，视觉层级低于页面主 Tab */
+.subtabs{display:flex;gap:2px;margin:6px 0 14px;border-bottom:1px solid var(--line);overflow-x:auto;scrollbar-width:none}
+.subtabs::-webkit-scrollbar{display:none}
+.subtabs button{position:relative;flex:0 0 auto;padding:8px 10px;font-size:var(--fs-aux);color:var(--muted);border-radius:8px 8px 0 0;white-space:nowrap;transition:color .15s ease}
+.subtabs button:hover{color:#344153}
+.subtabs button.active{color:var(--blue);font-weight:600}
+.subtabs button.active::after{content:'';position:absolute;left:10px;right:10px;bottom:-1px;height:2px;border-radius:2px;background:var(--blue)}
+.subtabs button:focus-visible{outline:3px solid #b3c4ff;outline-offset:2px}

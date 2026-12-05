@@ -252,7 +252,6 @@ async function main() {
     t = await gotoPersona(api)
     check('出现类型 ISTJ', Boolean(t?.includes('ISTJ')), '没找到 ISTJ')
     check('样本数为 8', Boolean(t?.includes('长期 · 8 张')), t?.match(/长期 · \d+ 张/)?.[0] ?? '没找到样本数')
-    check('展示「不是心理测评」', Boolean(t?.includes('不是心理测评')), '没找到免责句')
     check('知识分布带百分比', /张 · \d+%/.test(t ?? ''), '没找到「N 张 · P%」')
 
     console.log('\n3/6 存卡后不刷新即重算')

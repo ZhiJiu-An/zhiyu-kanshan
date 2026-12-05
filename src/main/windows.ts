@@ -1,7 +1,8 @@
 import { join } from 'node:path'
 import { ipc } from '@shared/contracts'
-import { AVATAR_W, BOTTOM_PAD, PET_SIZES, type PetSide, type PetSizeMode, SIDE_PAD } from '@shared/petLayout'
-import { BrowserWindow, type Display, type Rectangle, screen } from 'electron'
+import { anchorOf, defaultAnchor, placeIn, workAreaAt } from '@shared/petGeometry'
+import type { PetSide, PetSizeMode } from '@shared/petLayout'
+import { BrowserWindow, type Rectangle, screen } from 'electron'
 import { loadConfig, type PetPosition, saveConfig } from './config'
 import { openExternalSafe } from './links'
 import { log } from './logger'
@@ -80,77 +81,50 @@ export function createMainWindow(): BrowserWindow {
   return mainWindow
 }
 
-function clamp(value: number, min: number, max: number): number {
-  if (max < min) return min
-  return Math.min(max, Math.max(min, value))
+/** 所有显示器的工作区（DIP）；顺序无关，选屏交给 workAreaAt */
+function allWorkAreas(): Rectangle[] {
+  return screen.getAllDisplays().map((d) => d.workArea)
 }
 
-function displayNear(pos: PetPosition): Display {
-  const rect: Rectangle = {
-    x: Math.round(pos.x),
-    y: Math.round(pos.y),
-    width: 1,
-    height: 1
-  }
-  return screen.getDisplayMatching(rect)
+/** 点所在显示器的工作区；不在任何屏内时取最近的一块 */
+function areaNear(pos: PetPosition): Rectangle {
+  return workAreaAt(pos, allWorkAreas())
 }
 
-/** 形象底部中点 → 指定档位、指定展开方向的窗口位置（未夹取） */
-function rawBounds(pos: PetPosition, mode: PetSizeMode, side: PetSide): Rectangle {
-  const { width, height } = PET_SIZES[mode]
-  const x = side === 'right' ? pos.x - width + SIDE_PAD + AVATAR_W / 2 : pos.x - SIDE_PAD - AVATAR_W / 2
-  const y = pos.y - height + BOTTOM_PAD
-  return { x: Math.round(x), y: Math.round(y), width, height }
+/** 形象底部中点 + 档位 → 最终窗口矩形与展开方向 */
+function fitBounds(pos: PetPosition, mode: PetSizeMode): { bounds: Rectangle; side: PetSide } {
+  return placeIn(pos, mode, areaNear(pos))
 }
 
-function inside(bounds: Rectangle, area: Rectangle): boolean {
-  return (
-    bounds.x >= area.x &&
-    bounds.y >= area.y &&
-    bounds.x + bounds.width <= area.x + area.width &&
-    bounds.y + bounds.height <= area.y + area.height
+/**
+ * Windows 跨 DPI 移动时，窗口尺寸换算可能异步生效，单次 setBounds 会留下偏差；
+ * 读回校验一次，偏差超过 1px 再设一次并留日志。
+ */
+function applyPetBounds(win: BrowserWindow, bounds: Rectangle): void {
+  win.setBounds(bounds)
+  const actual = win.getBounds()
+  const offset = Math.max(
+    Math.abs(actual.x - bounds.x),
+    Math.abs(actual.y - bounds.y),
+    Math.abs(actual.width - bounds.width),
+    Math.abs(actual.height - bounds.height)
   )
-}
-
-function clampBounds(bounds: Rectangle, area: Rectangle): Rectangle {
-  return {
-    width: bounds.width,
-    height: bounds.height,
-    x: clamp(bounds.x, area.x, area.x + area.width - bounds.width),
-    y: clamp(bounds.y, area.y, area.y + area.height - bounds.height)
+  if (offset > 1) {
+    win.setBounds(bounds)
+    log.info('pet:bounds-retry', `偏差 ${offset}px`, JSON.stringify(bounds))
   }
 }
 
 /**
- * 依据形象底部中点算出窗口矩形。
- * 先按半区选展开方向；装不下时尝试翻到另一侧，最后才夹回工作区。
+ * 重新断言置顶。Windows 会忽略 level 参数，且失焦、显示器变化后可能被系统降级，
+ * 所以在关键时机重新设置；moveTop 只提层级，不抢焦点。
  */
-function fitBounds(pos: PetPosition, mode: PetSizeMode): { bounds: Rectangle; side: PetSide } {
-  const area = displayNear(pos).workArea
-  const preferred: PetSide = pos.x >= area.x + area.width / 2 ? 'right' : 'left'
-  const primary = rawBounds(pos, mode, preferred)
-  if (inside(primary, area)) return { bounds: primary, side: preferred }
-
-  const alternate: PetSide = preferred === 'right' ? 'left' : 'right'
-  const flipped = rawBounds(pos, mode, alternate)
-  if (inside(flipped, area)) return { bounds: flipped, side: alternate }
-
-  return { bounds: clampBounds(primary, area), side: preferred }
-}
-
-/** 窗口矩形 → 形象底部中点 */
-function petPosFromBounds(bounds: Rectangle, side: PetSide): PetPosition {
-  const x =
-    side === 'right' ? bounds.x + bounds.width - SIDE_PAD - AVATAR_W / 2 : bounds.x + SIDE_PAD + AVATAR_W / 2
-  const y = bounds.y + bounds.height - BOTTOM_PAD
-  return { x: Math.round(x), y: Math.round(y) }
-}
-
-function defaultPosition(area: Rectangle): PetPosition {
-  return {
-    x: area.x + area.width - 24 - SIDE_PAD - AVATAR_W / 2,
-    y: area.y + area.height - 24
-  }
+function assertPetOnTop(reason: string): void {
+  const win = petWindow
+  if (!win || win.isDestroyed()) return
+  win.setAlwaysOnTop(true, 'screen-saver')
+  win.moveTop()
+  log.info('pet:topmost', `${reason} · 置顶=${win.isAlwaysOnTop()}`)
 }
 
 /** 把浮宠放到指定形象底部中点；越界会夹回工作区 */
@@ -159,32 +133,38 @@ export function setPetPosition(pos: PetPosition, mode: PetSizeMode = petSizeMode
   petSide = fitted.side
   petSizeMode = mode
   const win = petWindow
-  if (win && !win.isDestroyed()) win.setBounds(fitted.bounds)
+  if (win && !win.isDestroyed()) applyPetBounds(win, fitted.bounds)
   return fitted.side
 }
 
-/** 显示器数量或分辨率变化后，把浮宠重新夹回可见工作区 */
-function reclampPet(): void {
+/** 显示器增删、分辨率或缩放变化后，按当前档位把浮宠重新夹回可见工作区 */
+function reclampPet(reason: string): void {
   const win = petWindow
   if (!win || win.isDestroyed()) return
-  setPetPosition(petPosFromBounds(win.getBounds(), petSide), petSizeMode)
+  const topology = screen
+    .getAllDisplays()
+    .map((d) => `${d.id}@${d.scaleFactor}x ${d.workArea.x},${d.workArea.y} ${d.workArea.width}x${d.workArea.height}`)
+    .join(' | ')
+  log.info('pet:display-change', reason, topology)
+  setPetPosition(anchorOf(win.getBounds(), petSide), petSizeMode)
+  assertPetOnTop(`display:${reason}`)
 }
 
 let displayWatchers = false
 function ensureDisplayWatchers(): void {
   if (displayWatchers) return
   displayWatchers = true
-  screen.on('display-metrics-changed', reclampPet)
-  screen.on('display-added', reclampPet)
-  screen.on('display-removed', reclampPet)
+  screen.on('display-metrics-changed', () => reclampPet('metrics'))
+  screen.on('display-added', () => reclampPet('added'))
+  screen.on('display-removed', () => reclampPet('removed'))
 }
 
 export function createPetWindow(): BrowserWindow {
   if (petWindow && !petWindow.isDestroyed()) return petWindow
 
   const config = loadConfig()
-  const area = config.petPos ? displayNear(config.petPos).workArea : screen.getPrimaryDisplay().workArea
-  const initialPos = config.petPos ?? defaultPosition(area)
+  const area = config.petPos ? areaNear(config.petPos) : screen.getPrimaryDisplay().workArea
+  const initialPos = config.petPos ?? defaultAnchor(area)
   const fitted = fitBounds(initialPos, 'idle')
   petSide = fitted.side
   petSizeMode = 'idle'
@@ -206,14 +186,20 @@ export function createPetWindow(): BrowserWindow {
     }
   })
 
-  petWindow.setAlwaysOnTop(true, 'floating')
   petWindow.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true })
+  assertPetOnTop('create')
 
   const target = pageUrl('pet')
   if (target.url) petWindow.loadURL(target.url)
   else petWindow.loadFile(target.file!)
 
-  petWindow.on('ready-to-show', () => petWindow?.showInactive())
+  petWindow.on('ready-to-show', () => {
+    petWindow?.showInactive()
+    assertPetOnTop('ready-to-show')
+  })
+  // 失去焦点、重新显示、被系统降级时重新断言置顶
+  petWindow.on('show', () => assertPetOnTop('show'))
+  petWindow.on('blur', () => assertPetOnTop('blur'))
   petWindow.webContents.on('render-process-gone', (_e, details) => {
     log.error('window:pet:render-process-gone', details.reason, details.exitCode)
   })
@@ -257,10 +243,10 @@ export function resizePet(mode: PetSizeMode): { side: PetSide } {
     pendingMode = mode
     return { side: petSide }
   }
-  const pos = petPosFromBounds(win.getBounds(), petSide)
+  const pos = anchorOf(win.getBounds(), petSide)
   const fitted = fitBounds(pos, mode)
   petSide = fitted.side
-  win.setBounds(fitted.bounds)
+  applyPetBounds(win, fitted.bounds)
   return { side: petSide }
 }
 
@@ -295,16 +281,20 @@ export function tickPetDrag(): void {
   )
 }
 
-/** 拖拽结束：夹回工作区、落盘位置，并补一次被挂起的缩放 */
+/** 拖拽结束：按光标所在显示器夹回工作区、落盘位置，并补一次被挂起的缩放 */
 export function endPetDrag(): void {
   if (!dragState) return
   dragState = null
   const win = petWindow
   if (!win || win.isDestroyed()) return
-  const fitted = fitBounds(petPosFromBounds(win.getBounds(), petSide), petSizeMode)
+  // 窗口可能横跨两块屏，按光标所在显示器落位；锚点仍取自窗口几何，避免形象跳到光标下
+  const cursor = screen.getCursorScreenPoint()
+  const anchor = anchorOf(win.getBounds(), petSide)
+  const fitted = placeIn(anchor, petSizeMode, areaNear(cursor))
   petSide = fitted.side
-  win.setBounds(fitted.bounds)
-  saveConfig({ petPos: petPosFromBounds(fitted.bounds, petSide) })
+  applyPetBounds(win, fitted.bounds)
+  saveConfig({ petPos: anchorOf(fitted.bounds, petSide) })
+  assertPetOnTop('drag-end')
   if (pendingMode) {
     const mode = pendingMode
     pendingMode = null

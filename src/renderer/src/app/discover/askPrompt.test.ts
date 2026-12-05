@@ -4,6 +4,7 @@ import {
   buildAskQuery,
   buildBackground,
   clipSummary,
+  CONTEXT_LIMIT,
   type ReferenceItem,
   SUMMARY_LIMIT
 } from './askPrompt'
@@ -45,5 +46,17 @@ describe('提问背景拼装', () => {
     expect(q).toContain('上一轮对话')
     expect(q).toContain('什么是视差')
     expect(q).not.toContain('bing.com')
+  })
+
+  it('上一轮问答压成单行并限制长度，避免 Windows 命令行传参变形', () => {
+    const context = `问：${'问'.repeat(60)}\n答：${'答'.repeat(900)}`
+    const q = buildAskQuery('接着说', [], context)
+    const first = q.split('\n')[0]
+    expect(first.startsWith('上一轮对话：')).toBe(true)
+    // 单行长度 = 前缀 + 上限 + 省略号
+    expect(first.length).toBeLessThanOrEqual('上一轮对话：'.length + CONTEXT_LIMIT + 1)
+    // 换行被压平：前缀后直接跟内容，长文以省略号收尾
+    expect(q).not.toContain('上一轮对话：\n')
+    expect(first.endsWith('…')).toBe(true)
   })
 })

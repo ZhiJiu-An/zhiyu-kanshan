@@ -27,6 +27,8 @@ export interface AskState {
   reason: string
   background: ReferenceItem[]
   furtherReading: ReferenceItem[]
+  /** 本次提问是否带上了上一轮问答，用于界面明示 */
+  withContext: boolean
   ask: (question: string, opts?: AskOptions) => Promise<void>
   retry: () => void
   reset: () => void
@@ -77,6 +79,7 @@ export function useAsk(): AskState {
   const [reason, setReason] = useState('')
   const [background, setBackground] = useState<ReferenceItem[]>([])
   const [furtherReading, setFurtherReading] = useState<ReferenceItem[]>([])
+  const [withContext, setWithContext] = useState(false)
 
   const reqRef = useRef('')
   const busyRef = useRef(false)
@@ -131,6 +134,7 @@ export function useAsk(): AskState {
     setReason('')
     setBackground([])
     setFurtherReading([])
+    setWithContext(!!opts.context?.trim())
     setPhase('seeking')
 
     const quota = useApp.getState().quota
@@ -220,6 +224,7 @@ export function useAsk(): AskState {
     setReason('')
     setBackground([])
     setFurtherReading([])
+    setWithContext(false)
   }, [])
 
   return {
@@ -232,6 +237,7 @@ export function useAsk(): AskState {
     reason,
     background,
     furtherReading,
+    withContext,
     ask,
     retry,
     reset

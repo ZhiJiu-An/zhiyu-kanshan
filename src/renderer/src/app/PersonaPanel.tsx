@@ -12,6 +12,21 @@ import { AXES, MIN_SAMPLE, type PersonaBlock, statusChips } from '@/lib/persona'
 import { ANCHOR_TYPES, groupOf } from '@/lib/personaCopy'
 import { useApp } from '@/stores/app'
 import { MOCK_PERSONALITY } from './PersonalityHighlight'
+import SubTabs, { SubPanel } from './components/SubTabs'
+
+/** 性格详情的三个子页：类型与四轴 / 知识分布 / 八种锚点 */
+export type PersonaPage = 'type' | 'dist' | 'anchor'
+
+interface Props {
+  page: PersonaPage
+  onPageChange: (page: PersonaPage) => void
+}
+
+const PAGES: { key: PersonaPage; label: string }[] = [
+  { key: 'type', label: '类型' },
+  { key: 'dist', label: '知识分布' },
+  { key: 'anchor', label: '锚点' }
+]
 
 /** 浏览器演示版的示例知识分布：合计 26 张，与 MOCK_PERSONALITY.main.sample 对齐 */
 const DEMO_DIST: Record<string, number> = {
@@ -26,7 +41,7 @@ const DEMO_DIST: Record<string, number> = {
 }
 const DEMO_TOTAL = 26
 
-export default function PersonaPanel() {
+export default function PersonaPanel({ page, onPageChange }: Props) {
   const { persona, cards, loadPersona, refreshPersona } = useApp()
   // 浏览器演示版没有真实知识卡，这里补一套示例人格（主人格 + 近 30 天）
   const webDemo = (window as unknown as { __mock?: unknown }).__mock !== undefined
@@ -62,121 +77,116 @@ export default function PersonaPanel() {
   const main = persona?.main ?? (demo ? MOCK_PERSONALITY.main : null)
   const recent = persona?.recent ?? (demo ? MOCK_PERSONALITY.recent : null)
   const chips = statusChips(persona)
-  /** 收件箱不参与人格计算，单独告知用户有多少张未计入 */
-  const inboxCount = useMemo(() => cards.filter((c) => c.baseId === 'inbox').length, [cards])
 
   return (
     <div className="panel personality-panel">
       <h2>你读过的世界，成为它的表达</h2>
-      <p>以下由已归类知识卡按固定规则计算，不是心理测评，也不会改变回答的事实与来源。</p>
 
-      {main ? (
-        <>
-          <div style={{ display: 'flex', alignItems: 'baseline', gap: 12, marginTop: 6 }}>
-            <strong style={{ fontSize: 30, letterSpacing: 4 }}>{main.type ?? '——'}</strong>
-            <span className="fine-print">长期 · {main.sample} 张</span>
-            {demo && <span className="mini-tag">演示数据</span>}
-          </div>
-          {recent && (
-            <p className="fine-print" style={{ marginTop: 4 }}>
-              近 30 天 <b>{recent.type ?? '——'}</b>
-              {recent.fallback ? ' · 样本不足，沿用长期' : ` · ${recent.sample} 张`}
+      <SubTabs items={PAGES} active={page} onChange={onPageChange} idPrefix="persona" label="性格详情分页" />
+
+      <SubPanel idPrefix="persona" itemKey="type" active={page}>
+        {main ? (
+          <>
+            <div style={{ display: 'flex', alignItems: 'baseline', gap: 12, marginTop: 6 }}>
+              <strong style={{ fontSize: 30, letterSpacing: 4 }}>{main.type ?? '——'}</strong>
+              <span className="fine-print">长期 · {main.sample} 张</span>
+              {demo && <span className="mini-tag">演示数据</span>}
+            </div>
+            {recent && (
+              <p className="fine-print" style={{ marginTop: 4 }}>
+                近 30 天 <b>{recent.type ?? '——'}</b>
+                {recent.fallback ? ' · 样本不足，沿用长期' : ` · ${recent.sample} 张`}
+              </p>
+            )}
+
+            <div style={{ marginTop: 16 }}>
+              {AXES.map((a) => {
+                const pct = main.axes[a.key]
+                const leadFirst = pct > 50
+                const tie = pct === 50
+                const share = tie ? 50 : leadFirst ? pct : 100 - pct
+                const weak = main.undetermined.includes(a.key)
+                return (
+                  <div className="trait" key={a.key}>
+                    <div>
+                      <span>
+                        {a.first}/{a.second}
+                        {weak && (
+                          <span className="mini-tag" style={{ marginLeft: 6 }}>
+                            中间型
+                          </span>
+                        )}
+                      </span>
+                      <strong>{share}%</strong>
+                    </div>
+                    <div className="progress">
+                      <i style={{ width: `${share}%`, opacity: weak ? 0.45 : 1 }} />
+                    </div>
+                  </div>
+                )
+              })}
+            </div>
+
+            {chips.length > 0 && (
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 12 }}>
+                {chips.map((t) => (
+                  <span key={t} className="mini-tag">
+                    {t}
+                  </span>
+                ))}
+              </div>
+            )}
+          </>
+        ) : (
+          <div className="soft-box" style={{ marginTop: 10 }}>
+            <Sparkles />
+            <h3>观察中，再收几张就能看出倾向</h3>
+            <p>
+              已归类 {dist.total} 张，满 {MIN_SAMPLE} 张生成第一版。
             </p>
-          )}
-
-          <div style={{ marginTop: 16 }}>
-            {AXES.map((a) => {
-              const pct = main.axes[a.key]
-              const leadFirst = pct > 50
-              const tie = pct === 50
-              const share = tie ? 50 : leadFirst ? pct : 100 - pct
-              const weak = main.undetermined.includes(a.key)
-              return (
-                <div className="trait" key={a.key}>
-                  <div>
-                    <span>
-                      {a.first}/{a.second}
-                      {weak && (
-                        <span className="mini-tag" style={{ marginLeft: 6 }}>
-                          中间型
-                        </span>
-                      )}
-                    </span>
-                    <strong>{share}%</strong>
-                  </div>
-                  <div className="progress">
-                    <i style={{ width: `${share}%`, opacity: weak ? 0.45 : 1 }} />
-                  </div>
-                </div>
-              )
-            })}
           </div>
+        )}
+      </SubPanel>
 
-          {chips.length > 0 && (
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 12 }}>
-              {chips.map((t) => (
-                <span key={t} className="mini-tag">
-                  {t}
-                </span>
-              ))}
-            </div>
-          )}
-        </>
-      ) : (
-        <div className="soft-box" style={{ marginTop: 10 }}>
-          <Sparkles />
-          <h3>观察中，再收几张就能看出倾向</h3>
-          <p>
-            已归类 {dist.total} 张，满 {MIN_SAMPLE} 张生成第一版。
-          </p>
-        </div>
-      )}
-
-      <p className="fine-print" style={{ marginTop: 10 }}>
-        样本口径：仅统计已归类的知识卡（{dist.total} 张）
-        {inboxCount > 0 ? `，收件箱内的 ${inboxCount} 张不计入` : '，收件箱不计入'}。
-      </p>
-
-      <h3 style={{ marginTop: 22 }}>知识分布</h3>
-      {dist.rows.map((r) => (
-        <div className="trait" key={r.id}>
-          <div>
-            <span>{r.name}</span>
-            <strong>
-              {r.count} 张 · {r.pct}%
-            </strong>
-          </div>
-          <div className="progress">
-            <i style={{ width: `${r.pct}%` }} />
-          </div>
-        </div>
-      ))}
-
-      <h3 style={{ marginTop: 22 }}>八种锚点性格</h3>
-      <p className="fine-print" style={{ marginTop: 4 }}>
-        主人格落在哪一种，桌宠就用对应的表达；其余混合类型按气质组回落。
-      </p>
-      <div className="anchor-types">
-        {ANCHOR_TYPES.map((a) => {
-          const name = KNOWLEDGE_BASES.find((b) => b.id === a.base)?.name ?? '综合'
-          const current = main?.type === a.type
-          const group = groupOf(a.type)
-          return (
-            <div className={`anchor-type${current ? ' current' : ''}`} data-group={group} key={a.type}>
+      <SubPanel idPrefix="persona" itemKey="dist" active={page}>
+        {dist.rows.map((r) => (
+          <div className="trait" key={r.id}>
+            <div>
+              <span>{r.name}</span>
               <strong>
-                {a.type}
-                {current && <em>当前</em>}
+                {r.count} 张 · {r.pct}%
               </strong>
-              <i className="anchor-group">{group}</i>
-              <span>{name}</span>
-              <small>{a.line}</small>
             </div>
-          )
-        })}
-      </div>
-      <p className="fine-print">
-        人格来自后端「长期累计 + 近 30 天滚动窗口」，只影响桌宠的表达方式，不改变回答的事实与来源。
-      </p>
+            <div className="progress">
+              <i style={{ width: `${r.pct}%` }} />
+            </div>
+          </div>
+        ))}
+      </SubPanel>
+
+      <SubPanel idPrefix="persona" itemKey="anchor" active={page}>
+        <div className="anchor-types">
+          {ANCHOR_TYPES.map((a) => {
+            const name = KNOWLEDGE_BASES.find((b) => b.id === a.base)?.name ?? '综合'
+            const current = main?.type === a.type
+            const group = groupOf(a.type)
+            return (
+              <div className={`anchor-type${current ? ' current' : ''}`} data-group={group} key={a.type}>
+                <strong>
+                  {a.type}
+                  {current && <em>当前</em>}
+                </strong>
+                <i className="anchor-group">{group}</i>
+                <span>{name}</span>
+                <small>{a.line}</small>
+              </div>
+            )
+          })}
+        </div>
+        <p className="fine-print">
+          人格来自后端「长期累计 + 近 30 天滚动窗口」，只影响桌宠的表达方式，不改变回答的事实与来源。
+        </p>
+      </SubPanel>
     </div>
   )
 }
