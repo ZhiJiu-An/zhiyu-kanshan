@@ -41,12 +41,21 @@ const fake = vi.hoisted(() => {
         }
       }
     }
+    orderBy(field: string) {
+      const sorted = () =>
+        [...this.rows.values()].sort((a, b) => Number(a[field] ?? 0) - Number(b[field] ?? 0))
+      return {
+        toArray: async () => sorted(),
+        reverse: () => ({ toArray: async () => sorted().reverse() })
+      }
+    }
   }
   const kvRows = new Map<string, Row>()
   return {
     cards: new FakeTable(),
     todos: new FakeTable(),
     memories: new FakeTable(),
+    readingItems: new FakeTable(),
     kv: {
       async get(key: string) {
         return kvRows.get(key)
@@ -112,7 +121,9 @@ beforeEach(() => {
   fake.cards.clear()
   fake.todos.clear()
   fake.memories.clear()
+  fake.readingItems.clear()
   fake.kv.clear()
+  useApp.setState({ readingItems: [] })
   vi.stubGlobal('window', { api: { getConfig: async () => ({}) } })
 })
 
@@ -143,5 +154,80 @@ describe('事件记忆', () => {
       expect(rows[0].originId).toBe('t1')
       expect(rows[0].content).toContain('整理知识卡')
     })
+  })
+})
+
+describe('收藏文章分类', () => {
+  const stubClassify = (fn: () => Promise<any>) =>
+    vi.stubGlobal('window', { api: { getConfig: async () => ({}), classify: fn } })
+
+  it('收藏后自动归类并写入条目', async () => {
+    stubClassify(async () => ({ baseId: 'tech', confidence: 0.9, tags: [] }))
+
+    const ok = await useApp
+      .getState()
+      .addReadingItem({ url: 'https://example.com/r1', title: 'React 入门', source: 'manual' })
+
+    expect(ok).toBe(true)
+    await wait(async () => {
+      expect(useApp.getState().readingItems[0]?.baseId).toBe('tech')
+      const rows = await fake.readingItems.toArray()
+      expect(rows[0]?.baseId).toBe('tech')
+    })
+  })
+
+  it('没把握时归入收件箱', async () => {
+    stubClassify(async () => ({ baseId: 'tech', confidence: 0.2, tags: [] }))
+
+    await useApp
+      .getState()
+      .addReadingItem({ url: 'https://example.com/r2', title: '一条模糊内容', source: 'manual' })
+
+    await wait(async () => {
+      expect(useApp.getState().readingItems[0]?.baseId).toBe('inbox')
+    })
+  })
+
+  it('归类失败不阻塞保存并显示收件箱', async () => {
+    stubClassify(async () => {
+      throw new Error('classify failed')
+    })
+
+    const ok = await useApp
+      .getState()
+      .addReadingItem({ url: 'https://example.com/r3', title: '网络失败', source: 'manual' })
+
+    expect(ok).toBe(true)
+    await wait(async () => {
+      expect(useApp.getState().readingItems[0]?.baseId).toBe('inbox')
+    })
+  })
+
+  it('历史收藏只补归类一次', async () => {
+    await fake.readingItems.put({
+      id: 'r-old',
+      url: 'https://example.com/old',
+      title: '旧收藏',
+      author: '',
+      summary: '',
+      platform: 'zhihu',
+      source: 'manual',
+      addedAt: 1,
+      readAt: null
+    })
+    let calls = 0
+    stubClassify(async () => {
+      calls += 1
+      return { baseId: 'life', confidence: 0.8, tags: [] }
+    })
+
+    await useApp.getState().loadReadingItems()
+    await wait(async () => {
+      expect(useApp.getState().readingItems[0]?.baseId).toBe('life')
+    })
+
+    await useApp.getState().loadReadingItems()
+    await new Promise((resolve) => setTimeout(resolve, 10))
+    expect(calls).toBe(1)
   })
 })

@@ -59,6 +59,8 @@ export default function Workspace() {
   const [page, setPage] = useState<Page>('home')
   const [settingsTab, setSettingsTab] = useState<TabId | undefined>(undefined)
   const [toast, setToast] = useState('')
+  /** 提示条上的可点击动作，例如保存知识卡后「点击修改」 */
+  const [toastAction, setToastAction] = useState<{ run: () => void } | null>(null)
   const [query, setQuery] = useState('')
   const [search, setSearch] = useState({ q: '', n: 0 })
   const [focusTarget, setFocusTarget] = useState<{ url: string; n: number } | null>(null)
@@ -143,8 +145,32 @@ export default function Workspace() {
 
   const notify = (text: string) => {
     setToast(text)
+    setToastAction(null)
     if (timer.current) clearTimeout(timer.current)
     timer.current = setTimeout(() => setToast(''), 3500)
+  }
+
+  /** 保存知识卡后显示归类结果；点击整条提示直接打开卡片，可改知识库 */
+  const notifyCardSettled = (cardId: string, baseName: string) => {
+    setToast(`已归类到「${baseName}」 · 点击修改`)
+    setToastAction({
+      run: () => {
+        const card = useApp.getState().cards.find((c) => c.id === cardId)
+        if (!card) {
+          notify('知识卡还没同步好，请到「我的知识」里修改')
+          return
+        }
+        setSelectedCard(toUiCard(card))
+        setModal('card')
+        setToast('')
+        setToastAction(null)
+      }
+    })
+    if (timer.current) clearTimeout(timer.current)
+    timer.current = setTimeout(() => {
+      setToast('')
+      setToastAction(null)
+    }, 6000)
   }
   const patch = (p: Partial<Store>) => setS((v) => ({ ...v, ...p }))
   const go = (p: Page) => {
@@ -336,6 +362,11 @@ export default function Workspace() {
 
   const applySkin = async () => {
     if (preview === null) return
+    // 只有第一套默认装扮可用，其余装扮暂未满足解锁条件
+    if (preview !== 0) {
+      notify('当前看山属性不满足解锁条件，无法解锁')
+      return
+    }
     patch({ skin: preview })
     try {
       await window.api.setConfig({ pet: { skin: preview } })
@@ -433,7 +464,12 @@ export default function Workspace() {
         />
         <main>
           {page === 'discover' && (
-            <DiscoverPage notify={notify} initialSearch={search} focusTarget={focusTarget} />
+            <DiscoverPage
+              notify={notify}
+              onCardSettled={notifyCardSettled}
+              initialSearch={search}
+              focusTarget={focusTarget}
+            />
           )}
           {page === 'chat' && <ChatPage notify={notify} onConfigure={openModelSettings} />}
           {page === 'settings' && (
@@ -624,7 +660,16 @@ export default function Workspace() {
           }}
         />
       )}
-      {toast && <Toast text={toast} onClose={() => setToast('')} />}
+      {toast && (
+        <Toast
+          text={toast}
+          onClose={() => {
+            setToast('')
+            setToastAction(null)
+          }}
+          onClick={toastAction?.run}
+        />
+      )}
       {browserDemo && petVisible && <FloatingPet />}
     </div>
   )

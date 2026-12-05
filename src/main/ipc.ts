@@ -2,7 +2,7 @@ import { ipc } from '@shared/contracts'
 import { isPetSizeMode } from '@shared/petLayout'
 import { topicOf } from '@shared/topics'
 import { createTtlCache } from '@shared/ttlCache'
-import type { FavoriteItem, HotItem, QuotaItem } from '@shared/types'
+import type { FavoriteFolder, FavoriteItem, HotItem, QuotaItem } from '@shared/types'
 import { app, BrowserWindow, ipcMain } from 'electron'
 import { z } from 'zod'
 import { classify } from './classify'
@@ -124,6 +124,51 @@ export function registerIpc(): void {
       return { items: res.Data.Items, demo: false, reason: '' }
     } catch (err) {
       return { items: fixtureFavorites().slice(0, limit), demo: true, reason: String(err) }
+    }
+  })
+
+  /**
+   * 知乎收藏优先走账号收藏夹：先取收藏夹列表，再按 UrlToken 逐个取内容。
+   * 失败时返回空数组与原因，由渲染层决定是否回退到最近收藏 + 本地归类。
+   */
+  ipcMain.handle(ipc.favoritesLists, async (_e, limit = 50) => {
+    if (loadConfig().demoMode) return { folders: [], demo: true, reason: '演示模式已开启' }
+    try {
+      const n = Math.min(Math.max(Number(limit) || 50, 1), 50)
+      const res = await runJson<{ Data: { Items: FavoriteFolder[] } }>([
+        'me',
+        'favorites',
+        'lists',
+        '--limit',
+        String(n)
+      ])
+      return { folders: res.Data.Items ?? [], demo: false, reason: '' }
+    } catch (err) {
+      return { folders: [], demo: true, reason: String(err) }
+    }
+  })
+
+  ipcMain.handle(ipc.favoritesItems, async (_e, raw) => {
+    const { urlToken, limit } = z
+      .object({
+        urlToken: z.number().int().positive(),
+        limit: z.number().int().min(1).max(50).default(50)
+      })
+      .parse(raw)
+    if (loadConfig().demoMode) return { items: [], demo: true, reason: '演示模式已开启' }
+    try {
+      const res = await runJson<{ Data: { Items: FavoriteItem[] } }>([
+        'me',
+        'favorites',
+        'items',
+        '--url-token',
+        String(urlToken),
+        '--limit',
+        String(limit)
+      ])
+      return { items: res.Data.Items ?? [], demo: false, reason: '' }
+    } catch (err) {
+      return { items: [], demo: true, reason: String(err) }
     }
   })
 

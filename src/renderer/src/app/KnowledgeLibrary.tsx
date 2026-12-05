@@ -1,4 +1,4 @@
-import { KNOWLEDGE_BASES, type KnowledgeCard, type ReadingItem } from '@shared/types'
+import type { KnowledgeCard, ReadingItem } from '@shared/types'
 import {
   ArrowUpRight,
   Bookmark,
@@ -10,8 +10,10 @@ import {
 } from 'lucide-react'
 import { useState } from 'react'
 import { buildCard } from '@/lib/card'
+import { baseNameOf } from '@/lib/category'
 import { useApp } from '@/stores/app'
 import { toUiCard } from './bridge'
+import CategoryFilter from './components/CategoryFilter'
 import type { Card } from './data'
 import type { ReferenceItem } from './discover/askPrompt'
 import DetailDrawer, { type DetailItem } from './discover/DetailDrawer'
@@ -33,8 +35,6 @@ const SOURCE_LABEL: Record<ReadingItem['source'], string> = {
   reader: '阅读器收藏',
   manual: '手动添加'
 }
-const BASE_NAMES = KNOWLEDGE_BASES.filter((b) => b.id !== 'inbox').map((b) => b.name)
-const INBOX_NAME = KNOWLEDGE_BASES.find((b) => b.id === 'inbox')?.name ?? '收件箱'
 
 export default function KnowledgeLibrary({ section, onSection, query, onQuery, onOpen, notify }: Props) {
   const {
@@ -47,6 +47,7 @@ export default function KnowledgeLibrary({ section, onSection, query, onQuery, o
     removeReadingItem
   } = useApp()
   const [filter, setFilter] = useState('全部')
+  const [savedBaseFilter, setSavedBaseFilter] = useState('全部')
   const [baseFilter, setBaseFilter] = useState('全部')
   const [active, setActive] = useState<ReadingItem | null>(null)
   const savedAsk = useAsk()
@@ -54,8 +55,11 @@ export default function KnowledgeLibrary({ section, onSection, query, onQuery, o
   const visibleItems = readingItems.filter(
     (r) =>
       match(r.title + r.summary + r.author) &&
-      (filter === '全部' || (filter === '已读') === Boolean(r.readAt))
+      (filter === '全部' || (filter === '已读') === Boolean(r.readAt)) &&
+      (savedBaseFilter === '全部' || baseNameOf(r.baseId) === savedBaseFilter)
   )
+  const savedBaseCount = (t: string) =>
+    readingItems.filter((r) => t === '全部' || baseNameOf(r.baseId) === t).length
   const uiCards = cards.map((c) => toUiCard(c))
   const visibleCards = uiCards.filter(
     (c) => (baseFilter === '全部' || c.tag === baseFilter) && match(c.title + c.summary + c.note)
@@ -187,6 +191,12 @@ export default function KnowledgeLibrary({ section, onSection, query, onQuery, o
               </button>
             ))}
           </div>
+          <CategoryFilter
+            value={savedBaseFilter}
+            onChange={setSavedBaseFilter}
+            count={savedBaseCount}
+            label="收藏文章分类"
+          />
           <div className="library-articles">
             {visibleItems.map((r) => {
               const done = Boolean(r.readAt)
@@ -212,7 +222,8 @@ export default function KnowledgeLibrary({ section, onSection, query, onQuery, o
                   <div className="library-article-copy">
                     <span className="mini-tag">
                       {done ? '已读' : '待读'} · {SOURCE_LABEL[r.source]}
-                    </span>
+                    </span>{' '}
+                    <span className="mini-tag">{r.baseId ? baseNameOf(r.baseId) : '归类中'}</span>
                     <h3>{r.title}</h3>
                     <p>
                       {r.author ? `${r.author} · ` : ''}
@@ -257,7 +268,9 @@ export default function KnowledgeLibrary({ section, onSection, query, onQuery, o
             {!visibleItems.length && (
               <div className="empty">
                 <Bookmark />
-                <h3>{filter === '全部' ? '收藏文章还是空的' : `没有${filter}的收藏`}</h3>
+                <h3>
+                  {readingItems.length === 0 ? '收藏文章还是空的' : '没有符合筛选条件的收藏'}
+                </h3>
                 <p>去发现页收藏，或点右上角「添加内容」粘贴链接；这里不会显示示例文章。</p>
               </div>
             )}
@@ -266,13 +279,12 @@ export default function KnowledgeLibrary({ section, onSection, query, onQuery, o
       )}
       {section === '知识卡' && (
         <>
-          <div className="filter-row" aria-label="知识库分类">
-            {['全部', INBOX_NAME, ...BASE_NAMES].map((t) => (
-              <button key={t} className={baseFilter === t ? 'active' : ''} onClick={() => setBaseFilter(t)}>
-                {t} <span className="filter-count">{baseCount(t)}</span>
-              </button>
-            ))}
-          </div>
+          <CategoryFilter
+            value={baseFilter}
+            onChange={setBaseFilter}
+            count={baseCount}
+            label="知识库分类"
+          />
           <div className="knowledge-grid">
             {visibleCards.map((c) => (
               <button className="knowledge-card" key={c.id} onClick={() => onOpen(c)}>

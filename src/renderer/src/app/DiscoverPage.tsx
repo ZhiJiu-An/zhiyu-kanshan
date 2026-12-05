@@ -1,7 +1,8 @@
-import type { QuotaItem } from '@shared/types'
+import type { KnowledgeBaseId, QuotaItem } from '@shared/types'
 import { ArrowRight, ChevronLeft, ChevronRight, Compass, Flame, Globe, RefreshCw, Search } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { buildCard } from '@/lib/card'
+import { baseNameOf } from '@/lib/category'
 import { useApp } from '@/stores/app'
 import AnswerPanel from './discover/AnswerPanel'
 import AskPanel, { type AskPrefs } from './discover/AskPanel'
@@ -32,11 +33,18 @@ function readPrefs(): AskPrefs {
 
 interface DiscoverPageProps {
   notify: (text: string) => void
+  /** 知识卡归类完成：交给外层显示「已归类到…点击修改」的可点击提示 */
+  onCardSettled?: (cardId: string, baseName: string) => void
   initialSearch?: { q: string; n: number }
   focusTarget?: { url: string; n: number } | null
 }
 
-export default function DiscoverPage({ notify, initialSearch, focusTarget }: DiscoverPageProps) {
+export default function DiscoverPage({
+  notify,
+  onCardSettled,
+  initialSearch,
+  focusTarget
+}: DiscoverPageProps) {
   const { cards, addCard, settleCard, quota, loadQuota, loadConfig, demoMode, readingItems, addReadingItem } =
     useApp()
   const feed = useDiscoverFeed(loadQuota)
@@ -163,9 +171,14 @@ export default function DiscoverPage({ notify, initialSearch, focusTarget }: Dis
       try {
         const r = await window.api.classify(input.title, input.summary || input.answer)
         await settleCard(card.id, r)
-        notifyRef.current(r.confidence >= 0.5 ? '归类完成' : '没把握，先放进收件箱了')
+        // 与 settleCard 的落库规则保持一致：置信度不足一律进收件箱
+        const baseId = (r.confidence >= 0.5 ? r.baseId : 'inbox') as KnowledgeBaseId
+        const baseName = baseNameOf(baseId)
+        if (onCardSettled) onCardSettled(card.id, baseName)
+        else notifyRef.current(`已归类到「${baseName}」`)
       } catch {
-        notifyRef.current('归类失败，已留在收件箱')
+        if (onCardSettled) onCardSettled(card.id, '收件箱')
+        else notifyRef.current('归类失败，已留在收件箱')
       }
       return true
     } catch {

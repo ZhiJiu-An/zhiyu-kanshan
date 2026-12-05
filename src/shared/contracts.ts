@@ -2,7 +2,7 @@
  * 主进程 ↔ 渲染进程的唯一契约：只有通道名与类型，不含校验实现。
  * 入参 schema 在主进程 src/main/schemas.ts，避免 zod 进入 preload。
  */
-import type { HotItem } from './types'
+import type { FavoriteFolder, FavoriteItem, HotItem } from './types'
 
 export const ipc = {
   hot: 'zhihu:hot',
@@ -11,6 +11,10 @@ export const ipc = {
   answerChunk: 'zhihu:answer:chunk',
   answerDone: 'zhihu:answer:done',
   favorites: 'zhihu:favorites',
+  /** 知乎账号的收藏夹列表 */
+  favoritesLists: 'zhihu:favorites:lists',
+  /** 按收藏夹读取其第一页内容 */
+  favoritesItems: 'zhihu:favorites:items',
   quota: 'zhihu:quota',
   classify: 'llm:classify',
   llmTest: 'llm:test',
@@ -68,6 +72,20 @@ export interface HotResponse {
   demo: boolean
   reason: string
   fetchedAt: number
+}
+
+/** 知乎收藏夹列表；失败时 folders 为空并带回原因 */
+export interface FavoriteFoldersResponse {
+  folders: FavoriteFolder[]
+  demo: boolean
+  reason: string
+}
+
+/** 单个收藏夹的内容；失败时 items 为空并带回原因 */
+export interface FavoriteItemsResponse {
+  items: FavoriteItem[]
+  demo: boolean
+  reason: string
 }
 
 export interface ClassifyResult {

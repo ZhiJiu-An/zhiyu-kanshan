@@ -1,6 +1,8 @@
 import { contextBridge, ipcRenderer } from 'electron'
 import {
   type ChatTurn,
+  type FavoriteFoldersResponse,
+  type FavoriteItemsResponse,
   type HotResponse,
   ipc,
   type LlmChatResult,
@@ -14,6 +16,10 @@ const api = {
   search: (query: string, count: number, scope: 'zhihu' | 'global' = 'zhihu') =>
     ipcRenderer.invoke(ipc.search, { query, count, scope }),
   favorites: (limit: number) => ipcRenderer.invoke(ipc.favorites, limit),
+  favoritesLists: (limit = 50): Promise<FavoriteFoldersResponse> =>
+    ipcRenderer.invoke(ipc.favoritesLists, limit),
+  favoritesItems: (urlToken: number, limit = 50): Promise<FavoriteItemsResponse> =>
+    ipcRenderer.invoke(ipc.favoritesItems, { urlToken, limit }),
   quota: () => ipcRenderer.invoke(ipc.quota),
   classify: (title: string, text: string) => ipcRenderer.invoke(ipc.classify, { title, text }),
 
@@ -168,8 +174,7 @@ const api = {
   /** 切换已保存的自定义模型（密钥统一来自 .env） */
   activateModel: (id: string) => ipcRenderer.invoke(ipc.activateModel, { id }),
   /** 清除本机保存的模型 Key；env 为 true 说明 .env 里仍有一份 */
-  clearLlmKey: (): Promise<{ ok: boolean; env: boolean }> =>
-    ipcRenderer.invoke(ipc.clearLlmKey),
+  clearLlmKey: (): Promise<{ ok: boolean; env: boolean }> => ipcRenderer.invoke(ipc.clearLlmKey),
   testLlm: (patch?: { llm?: { provider?: string; baseUrl?: string; model?: string; apiKey?: string } }) =>
     ipcRenderer.invoke(ipc.llmTest, patch ?? {}),
   /** 渲染层未捕获异常上报，主进程写入日志文件 */

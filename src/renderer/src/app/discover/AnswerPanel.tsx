@@ -220,7 +220,7 @@ export default function AnswerPanel({
         </button>
         <button className="button" onClick={onRetry} disabled={busy || !answer.trim()}>
           <RefreshCw size={15} />
-          再讲一遍
+          换个回答
         </button>
         <button className="text-button" onClick={() => setAsking((v) => !v)} disabled={busy}>
           继续追问

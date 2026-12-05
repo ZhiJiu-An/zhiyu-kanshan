@@ -75,6 +75,15 @@ export interface FavoriteItem {
   Author: { Name: string; UrlToken: string; Url: string; Gender: number; Headline: string }
 }
 
+/** me favorites lists —— Data.Items[] */
+export interface FavoriteFolder {
+  Title: string
+  Description: string
+  IsPublic: boolean
+  Url: string
+  UrlToken: number
+}
+
 /** 八个系统知识库 + 收件箱 */
 export const KNOWLEDGE_BASES = [
   { id: 'tech', name: '技术 / 编程', hint: '语言 · 框架 · 算法 · 工程实践' },
@@ -172,6 +181,8 @@ export interface ReadingItem {
   readAt: number | null
   /** 由该条目生成的知识卡 id，取消收藏不删除卡片 */
   cardId?: string
+  /** 自动归类的知识库分类；缺失表示尚未归类，按收件箱展示 */
+  baseId?: KnowledgeBaseId
 }
 
 /** 额度项，名字与 CLI quota 输出的 APIID 对齐 */

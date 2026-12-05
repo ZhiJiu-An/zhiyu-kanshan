@@ -10,6 +10,7 @@ import type {
 import { create } from 'zustand'
 import { db, type VisitRow } from '@/db'
 import { dayKey } from '@/lib/activity'
+import { classifyCategory } from '@/lib/category'
 import { type Persona, loadPersona as readPersona, schedulePersonaRefresh } from '@/lib/persona'
 import { addEventMemory } from '@/lib/memories'
 import { earnEnergy } from '@/lib/petEnergy'
@@ -108,6 +109,22 @@ interface AppState {
   toggleDemo: () => Promise<void>
 }
 
+/** 后台归类一条收藏文章；条目已删除或已有分类时丢弃结果 */
+async function classifyReadingItem(
+  id: string,
+  get: () => AppState,
+  set: (patch: Partial<AppState>) => void
+) {
+  const cur = get().readingItems.find((r) => r.id === id)
+  if (!cur || cur.baseId) return
+  const baseId = await classifyCategory(cur.title, cur.summary)
+  const latest = get().readingItems.find((r) => r.id === id)
+  if (!latest) return
+  const next: ReadingItem = { ...latest, baseId }
+  await db.readingItems.put(next)
+  set({ readingItems: get().readingItems.map((r) => (r.id === id ? next : r)) })
+}
+
 export const useApp = create<AppState>((set, get) => ({
   page: 'discover',
   setPage: (page) => set({ page }),
@@ -183,6 +200,12 @@ export const useApp = create<AppState>((set, get) => ({
   loadReadingItems: async () => {
     const readingItems = await db.readingItems.orderBy('addedAt').reverse().toArray()
     set({ readingItems })
+    // 历史条目只补一次分类；逐条落库，中断后下次只处理仍然缺失的
+    void (async () => {
+      for (const item of readingItems) {
+        if (!item.baseId) await classifyReadingItem(item.id, get, set)
+      }
+    })()
   },
   addReadingItem: async (input) => {
     const url = input.url.trim()
@@ -202,6 +225,7 @@ export const useApp = create<AppState>((set, get) => ({
     }
     await db.readingItems.put(item)
     set({ readingItems: [item, ...get().readingItems] })
+    void classifyReadingItem(item.id, get, set)
     return true
   },
   setReadingItemRead: async (id, read) => {

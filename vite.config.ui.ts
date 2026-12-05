@@ -350,6 +350,35 @@ function devApi(): Plugin {
             })
             return { items: items.value, demo: false, reason: '' }
           }
+          if (route === 'favorites-lists') {
+            // 收藏夹列表变动不频繁，同样缓存 5 分钟
+            const limit = Math.min(Math.max(Number(q.get('limit')) || 50, 1), 50)
+            const folders = await searchCache.get(`favlists:${limit}`, async () => {
+              const data = (await runCli(['me', 'favorites', 'lists', '--limit', String(limit)])) as {
+                Data?: { Items?: unknown[] }
+              }
+              return data.Data?.Items ?? []
+            })
+            return { folders: folders.value, demo: false, reason: '' }
+          }
+          if (route === 'favorites-items') {
+            const urlToken = Number(q.get('urlToken'))
+            if (!Number.isInteger(urlToken) || urlToken <= 0) throw new Error('缺少合法的 urlToken')
+            const limit = Math.min(Math.max(Number(q.get('limit')) || 50, 1), 50)
+            const items = await searchCache.get(`favitems:${urlToken}:${limit}`, async () => {
+              const data = (await runCli([
+                'me',
+                'favorites',
+                'items',
+                '--url-token',
+                String(urlToken),
+                '--limit',
+                String(limit)
+              ])) as { Data?: { Items?: unknown[] } }
+              return data.Data?.Items ?? []
+            })
+            return { items: items.value, demo: false, reason: '' }
+          }
           throw new Error(`未知接口 /__api/${route}`)
         })()
 

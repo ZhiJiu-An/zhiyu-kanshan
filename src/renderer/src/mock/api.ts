@@ -132,7 +132,28 @@ export function installMockApi() {
         return { items: [], demo: true, reason: e instanceof Error ? e.message : String(e) }
       }
     },
-    quota: async () => (await hasDevApi() ? devGet<QuotaItem[]>('quota') : offlineQuota()),
+    /** 账号收藏夹列表；失败时为空数组，面板会回退到最近收藏 + 本地归类 */
+    favoritesLists: async (limit = 50) => {
+      try {
+        return await devGet<{ folders: unknown[]; demo: boolean; reason: string }>('favorites-lists', {
+          limit
+        })
+      } catch (e) {
+        return { folders: [], demo: true, reason: e instanceof Error ? e.message : String(e) }
+      }
+    },
+    /** 单个收藏夹的第一页内容；失败时为空数组，不影响其他收藏夹 */
+    favoritesItems: async (urlToken: number, limit = 50) => {
+      try {
+        return await devGet<{ items: unknown[]; demo: boolean; reason: string }>('favorites-items', {
+          urlToken,
+          limit
+        })
+      } catch (e) {
+        return { items: [], demo: true, reason: e instanceof Error ? e.message : String(e) }
+      }
+    },
+    quota: async () => ((await hasDevApi()) ? devGet<QuotaItem[]>('quota') : offlineQuota()),
 
     answer: (query: string) => {
       const requestId = `web-${Date.now()}`

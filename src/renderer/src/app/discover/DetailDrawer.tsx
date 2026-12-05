@@ -91,7 +91,7 @@ export default function DetailDrawer({
         <div className="drawer-actions">
           <button className="button primary" onClick={onExplain} disabled={busy}>
             <RefreshCw size={15} />
-            {ask.phase === 'idle' ? '让看山讲讲' : busy ? '看山正在整理' : '再讲一遍'}
+            {ask.phase === 'idle' ? '让看山讲讲' : busy ? '看山正在整理' : '换个回答'}
           </button>
           <button className="button" onClick={() => onOpenUrl(item.url)}>
             打开原文
