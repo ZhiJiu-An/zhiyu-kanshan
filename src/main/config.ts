@@ -77,6 +77,7 @@ const DEFAULTS: AppConfig = {
   demoMode: false
 }
 
+let rawCache: AppConfig | null = null
 let cache: AppConfig | null = null
 
 function configPath(): string {
@@ -145,8 +146,9 @@ function normalizePetPos(value: unknown): PetPosition | null {
   return { x: Math.round(v.x), y: Math.round(v.y) }
 }
 
-export function loadConfig(): AppConfig {
-  if (cache) return cache
+/** 只读磁盘上的配置，不做 env 覆盖；落盘时以它为基底，避免把 env 值写进 config.json */
+export function readStoredConfig(): AppConfig {
+  if (rawCache) return rawCache
   const p = configPath()
   let loaded: AppConfig = { ...DEFAULTS }
   try {
@@ -172,7 +174,14 @@ export function loadConfig(): AppConfig {
   } catch {
     /* 损坏的配置按默认值走，不阻塞启动 */
   }
-  cache = applyEnv(loaded)
+  rawCache = loaded
+  return rawCache
+}
+
+/** 运行时生效配置：磁盘值再叠加环境变量（含 .env），env 优先 */
+export function loadConfig(): AppConfig {
+  if (cache) return cache
+  cache = applyEnv(readStoredConfig())
   return cache
 }
 
@@ -184,7 +193,7 @@ export type ConfigInput = Omit<Partial<AppConfig>, 'llm' | 'pet' | 'secrets'> & 
 }
 
 export function saveConfig(patch: ConfigInput): AppConfig {
-  const prev = loadConfig()
+  const prev = readStoredConfig()
   const next: AppConfig = {
     demoMode: patch.demoMode ?? prev.demoMode,
     llm: {
@@ -222,6 +231,7 @@ export function saveConfig(patch: ConfigInput): AppConfig {
   const p = configPath()
   mkdirSync(dirname(p), { recursive: true })
   writeFileSync(p, JSON.stringify(next, null, 2), { mode: 0o600 })
-  cache = next
-  return next
+  rawCache = next
+  cache = applyEnv(next)
+  return cache
 }

@@ -280,7 +280,8 @@ export default function SettingsPage({
     setPending(null)
     try {
       const stats = await applyBackup(pending.payload, mode)
-      if (pending.prefs) onImport(pending.prefs)
+      // 无论备份里有没有偏好设置都要走 onImport：外层会借此重新拉取 IndexedDB 派生数据
+      onImport(pending.prefs)
       notify(
         `${mode === 'replace' ? '已替换' : '已合并'} · 知识卡 ${stats.cards} 张、收藏 ${stats.readingItems} 篇、打卡 ${stats.visits} 天、对话 ${stats.conversations} 个`
       )

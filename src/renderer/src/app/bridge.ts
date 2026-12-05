@@ -10,6 +10,7 @@
  *   预置文章阅读、阅读进度、笔记摘录、打卡、成长值、皮肤、共同记忆、阅读足迹
  */
 import { KNOWLEDGE_BASES, type KnowledgeBaseId, type KnowledgeCard } from '@shared/types'
+import { dayKey } from '@/lib/activity'
 import type { Card } from './data'
 
 /** 后端知识库 id → 中文名 */
@@ -83,7 +84,7 @@ export function toUiCard(c: KnowledgeCard): Card {
     answer: c.answer ?? '',
     note: c.note,
     tag: baseName(c.baseId),
-    date: new Date(c.createdAt).toISOString().slice(0, 10),
+    date: dayKey(c.createdAt),
     source: c.source.url
   }
 }

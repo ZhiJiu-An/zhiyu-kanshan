@@ -7,7 +7,7 @@
  */
 import type { TodoItem } from '@shared/types'
 import { ArrowDown, ArrowRight, ArrowUp, Check, ChevronDown, Plus, Trash2, X } from 'lucide-react'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { timestampToClock } from '@/lib/todo'
 
 interface Props {
@@ -36,6 +36,14 @@ export default function TodoManagerModal({
   const [draft, setDraft] = useState('')
   const [editing, setEditing] = useState<string | null>(null)
   const [doneOpen, setDoneOpen] = useState(false)
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [onClose])
 
   const open = today.filter((t) => !t.done)
   const done = today.filter((t) => t.done)
@@ -94,7 +102,11 @@ export default function TodoManagerModal({
                 if (v && v !== t.title) onEdit(t.id, v)
                 setEditing(null)
               }
-              if (e.key === 'Escape') setEditing(null)
+              if (e.key === 'Escape') {
+                // 只退出编辑，不冒泡到弹窗的 Esc 关闭
+                e.stopPropagation()
+                setEditing(null)
+              }
             }}
           />
         ) : (

@@ -102,6 +102,7 @@ export function buildCard(input: CardInput): KnowledgeCard {
 
   // 摘要完整保留，方便在知识卡详情里回看；没有摘要时退回直答首句
   const excerpt = (input.summary || '').trim() || clip(firstSentence(body), 90)
+  const fallbackPoint = clip(body, 40)
   const platform = input.platform ?? 'zhihu'
   const siteName = platform === 'web' ? input.siteName?.trim() || hostOf(input.url) : undefined
   const author = platform === 'web' ? siteName || '网页' : input.author || '知乎'
@@ -111,7 +112,7 @@ export function buildCard(input: CardInput): KnowledgeCard {
     title: input.title,
     conclusion,
     answer: body.trim(),
-    points: points.length ? points : [clip(body, 40)],
+    points: points.length ? points : fallbackPoint ? [fallbackPoint] : [],
     excerpt,
     source: {
       author,

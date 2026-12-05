@@ -70,6 +70,11 @@ const fake = vi.hoisted(() => {
         kvRows.clear()
       },
       toArray: async () => [...kvRows.values()]
+    },
+    /** 测试里不需要真正的 Dexie 事务语义，直接执行回调 */
+    async transaction(_mode: string, ...rest: unknown[]) {
+      const fn = rest[rest.length - 1]
+      return typeof fn === 'function' ? await (fn as () => Promise<unknown>)() : undefined
     }
   }
 })
@@ -123,7 +128,7 @@ beforeEach(() => {
   fake.memories.clear()
   fake.readingItems.clear()
   fake.kv.clear()
-  useApp.setState({ readingItems: [] })
+  useApp.setState({ cards: [], readingItems: [] })
   vi.stubGlobal('window', { api: { getConfig: async () => ({}) } })
 })
 
@@ -188,7 +193,7 @@ describe('收藏文章分类', () => {
     })
   })
 
-  it('归类失败不阻塞保存并显示收件箱', async () => {
+  it('归类失败不阻塞保存，且保留未分类以便重试', async () => {
     stubClassify(async () => {
       throw new Error('classify failed')
     })
@@ -198,9 +203,10 @@ describe('收藏文章分类', () => {
       .addReadingItem({ url: 'https://example.com/r3', title: '网络失败', source: 'manual' })
 
     expect(ok).toBe(true)
-    await wait(async () => {
-      expect(useApp.getState().readingItems[0]?.baseId).toBe('inbox')
-    })
+    await new Promise((resolve) => setTimeout(resolve, 10))
+    expect(useApp.getState().readingItems[0]?.baseId).toBeUndefined()
+    const rows = await fake.readingItems.toArray()
+    expect(rows[0]?.baseId).toBeUndefined()
   })
 
   it('历史收藏只补归类一次', async () => {
@@ -229,5 +235,46 @@ describe('收藏文章分类', () => {
     await useApp.getState().loadReadingItems()
     await new Promise((resolve) => setTimeout(resolve, 10))
     expect(calls).toBe(1)
+  })
+})
+
+describe('知识卡写入与删除', () => {
+  it('能量副作用失败不影响知识卡保存', async () => {
+    vi.stubGlobal('window', {
+      api: {
+        getConfig: async () => {
+          throw new Error('config failed')
+        }
+      }
+    })
+
+    await useApp.getState().addCard({ ...card, id: 'c-energy' })
+
+    expect(useApp.getState().cards.some((c) => c.id === 'c-energy')).toBe(true)
+    expect(await fake.cards.get('c-energy')).toBeTruthy()
+  })
+
+  it('删除知识卡后清空收藏文章的 cardId 引用', async () => {
+    const reading = {
+      id: 'r1',
+      url: 'https://example.com/r1',
+      title: '已生成卡片',
+      author: '',
+      summary: '',
+      platform: 'web' as const,
+      source: 'manual' as const,
+      addedAt: 1,
+      readAt: null,
+      cardId: 'c1'
+    }
+    await fake.cards.put(card)
+    await fake.readingItems.put(reading)
+    useApp.setState({ cards: [card], readingItems: [reading] })
+
+    await useApp.getState().deleteCard('c1')
+
+    expect(useApp.getState().cards).toHaveLength(0)
+    expect(useApp.getState().readingItems[0]?.cardId).toBeUndefined()
+    expect((await fake.readingItems.get('r1'))?.cardId).toBeUndefined()
   })
 })

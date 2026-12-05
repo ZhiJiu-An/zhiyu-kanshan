@@ -238,32 +238,38 @@ export function registerIpc(): void {
     // 只记长度与是否带上下文，不记内容：用于排查 Windows 端追问丢上文的问题
     log.info('answer', `${query.length} 字 · 含上文=${query.includes('上一轮对话') ? '是' : '否'} · ${model}`)
     const wc = event.sender
+    const send = (channel: string, payload: unknown) => {
+      if (!wc.isDestroyed()) wc.send(channel, payload)
+    }
     const pet = getPetWindow()
-    pet?.webContents.send(ipc.petState, 'thinking')
+    const petState = (state: 'thinking' | 'idle') => {
+      if (pet && !pet.isDestroyed()) pet.webContents.send(ipc.petState, state)
+    }
+    petState('thinking')
 
     if (loadConfig().demoMode) {
       const text = `${DEMO_HINT}\n\n${fixtureAnswer()}`
       for (const piece of chunk(text, 18)) {
-        wc.send(ipc.answerChunk, { requestId, chunk: piece })
+        send(ipc.answerChunk, { requestId, chunk: piece })
         await sleep(18)
       }
-      wc.send(ipc.answerDone, { requestId })
-      pet?.webContents.send(ipc.petState, 'idle')
+      send(ipc.answerDone, { requestId })
+      petState('idle')
       return { ok: true, demo: true }
     }
 
     try {
       for await (const piece of answerStream(query, model)) {
-        wc.send(ipc.answerChunk, { requestId, chunk: piece })
+        send(ipc.answerChunk, { requestId, chunk: piece })
       }
-      wc.send(ipc.answerDone, { requestId })
+      send(ipc.answerDone, { requestId })
       return { ok: true, demo: false }
     } catch (err) {
       log.warn('answer', `直答失败：${String(err)}`)
-      wc.send(ipc.answerDone, { requestId, error: String(err) })
+      send(ipc.answerDone, { requestId, error: String(err) })
       return { ok: false, error: String(err) }
     } finally {
-      pet?.webContents.send(ipc.petState, 'idle')
+      petState('idle')
     }
   })
 
@@ -446,9 +452,16 @@ export function registerIpc(): void {
     return true
   })
 
+  /** 桌宠与主窗口共享同一份库：任一侧写入后广播，所有窗口都即时刷新 */
+  const broadcastStoreDirty = () => {
+    for (const w of BrowserWindow.getAllWindows()) {
+      if (!w.isDestroyed()) w.webContents.send(ipc.storeDirty)
+    }
+  }
+
   /** 桌宠里聊完一轮：让主窗口重新读当前会话 */
   ipcMain.handle(ipc.chatDirty, () => {
-    getMainWindow()?.webContents.send(ipc.storeDirty)
+    broadcastStoreDirty()
     return true
   })
 
@@ -462,13 +475,13 @@ export function registerIpc(): void {
 
   // 桌宠在气泡里存了卡：通知主窗口重新读库
   ipcMain.handle(ipc.petSaved, () => {
-    getMainWindow()?.webContents.send(ipc.storeDirty)
+    broadcastStoreDirty()
     return true
   })
 
   ipcMain.handle(ipc.petState, (e, state) => {
     for (const w of BrowserWindow.getAllWindows()) {
-      if (w.id !== e.sender.id) w.webContents.send(ipc.petState, state)
+      if (w.id !== e.sender.id && !w.isDestroyed()) w.webContents.send(ipc.petState, state)
     }
   })
 }

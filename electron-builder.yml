@@ -25,6 +25,9 @@ mac:
     - from: data/fixtures
       to: fixtures
       filter: ["**/*"]
+    # 托盘图标在运行时从 process.resourcesPath 读取
+    - from: resources/icon.png
+      to: icon.png
     # 当前内置为 darwin-arm64；打包 x64 版需替换为 darwin-amd64 二进制
     - from: tools/zhihu-cli/current
       to: zhihu-cli/current
@@ -37,6 +40,8 @@ win:
     - from: data/fixtures
       to: fixtures
       filter: ["**/*"]
+    - from: resources/icon.png
+      to: icon.png
     - from: tools/zhihu-cli/current
       to: zhihu-cli/current
       filter: ["zhihu-cli.exe"]
@@ -49,6 +54,8 @@ linux:
     - from: data/fixtures
       to: fixtures
       filter: ["**/*"]
+    - from: resources/icon.png
+      to: icon.png
     - from: tools/zhihu-cli/current
       to: zhihu-cli/current
       filter: ["zhihu-cli"]

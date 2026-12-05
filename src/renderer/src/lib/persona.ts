@@ -8,6 +8,7 @@
 
 import type { KnowledgeBaseId, KnowledgeCard } from '@shared/types'
 import { db } from '@/db'
+import { dayKey } from './activity'
 
 export type Axis = 'EI' | 'SN' | 'TF' | 'JP'
 export type Letter = 'E' | 'I' | 'S' | 'N' | 'T' | 'F' | 'J' | 'P'
@@ -164,12 +165,8 @@ function blockOf(res: AxesResult, letters: Record<Axis, Letter>): PersonaBlock {
   }
 }
 
-/** 本地日期键，用于「连续 3 个自然日」计数 */
-export function dayKey(ts: number): string {
-  const d = new Date(ts)
-  const p = (n: number) => String(n).padStart(2, '0')
-  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`
-}
+/** 本地日期键，用于「连续 3 个自然日」计数；实现复用 activity 的本地日键 */
+export { dayKey }
 
 /**
  * 主人格防抖：新字母要在同一轴连续 3 个自然日达到 ≥55% 才切换。

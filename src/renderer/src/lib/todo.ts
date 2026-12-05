@@ -8,6 +8,7 @@
  * - 提醒错过不补发，超过 MISS_MS 直接判为过期，避免开机被一串旧提醒淹没。
  */
 import type { TodoItem } from '@shared/types'
+import { dayKey } from './activity'
 
 /** 超过这个时长还没提醒就算错过，不再补发 */
 export const MISS_MS = 2 * 60 * 60_000
@@ -19,10 +20,9 @@ function pad(n: number): string {
   return String(n).padStart(2, '0')
 }
 
-/** 本地时区的自然日键 */
+/** 本地时区的自然日键；实现复用 activity 的本地日键 */
 export function todayKey(ts: number = Date.now()): string {
-  const d = new Date(ts)
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
+  return dayKey(ts)
 }
 
 export function newTodoId(): string {

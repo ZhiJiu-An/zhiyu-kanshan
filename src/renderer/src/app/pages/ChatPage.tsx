@@ -2,9 +2,10 @@
  * 和看山聊天：左侧会话列表、右侧消息与输入。
  * 生成过程由 stores/chat 驱动，这里只负责布局、引导与滚动。
  */
-import { PanelLeft, Sparkles } from 'lucide-react'
-import { useEffect, useRef, useState } from 'react'
+
 import type { KnowledgeCard } from '@shared/types'
+import { PanelLeft, Sparkles } from 'lucide-react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { type Conversation, db } from '@/db'
 import { useChat } from '@/stores/chat'
 import CardPicker from '../chat/CardPicker'
@@ -64,7 +65,9 @@ export default function ChatPage({ notify, onConfigure }: Props) {
         // 演示模式下主进程会返回固定文本，不需要真实 Key
         const ok =
           Boolean(cfg.demoMode) ||
-          (Boolean(llm.baseUrl) && Boolean(llm.model) && (llm.provider === 'ollama' || Boolean(cfg.hasLlmKey)))
+          (Boolean(llm.baseUrl) &&
+            Boolean(llm.model) &&
+            (llm.provider === 'ollama' || Boolean(cfg.hasLlmKey)))
         setReady(ok)
         setModel(llm.model ?? '')
       } catch {
@@ -140,9 +143,12 @@ export default function ChatPage({ notify, onConfigure }: Props) {
   }
 
   const rename = (id: string, title: string) => {
-    void useChat.getState().renameConversation(id, title).then((ok) => {
-      if (!ok) notify('会话标题不能为空')
-    })
+    void useChat
+      .getState()
+      .renameConversation(id, title)
+      .then((ok) => {
+        if (!ok) notify('会话标题不能为空')
+      })
   }
 
   const remove = (id: string) => {
@@ -167,20 +173,32 @@ export default function ChatPage({ notify, onConfigure }: Props) {
     else if (r === 'busy') notify('上一条还在生成，先等它结束或点停止')
   }
 
-  const retry = (id: string) => {
-    void useChat.getState().retry(id).then((r) => {
-      if (r === 'busy') notify('上一条还在生成，先等它结束或点停止')
-    })
-  }
+  const retry = useCallback(
+    (id: string) => {
+      void useChat
+        .getState()
+        .retry(id)
+        .then((r) => {
+          if (r === 'busy') notify('上一条还在生成，先等它结束或点停止')
+        })
+    },
+    [notify]
+  )
 
-  const acceptMemory = (id: string) => {
-    void useChat.getState().acceptMemoryOffer(id).then((ok) => {
-      if (ok) notify('记住了')
-    })
-  }
-  const dismissMemory = (id: string) => {
+  const acceptMemory = useCallback(
+    (id: string) => {
+      void useChat
+        .getState()
+        .acceptMemoryOffer(id)
+        .then((ok) => {
+          if (ok) notify('记住了')
+        })
+    },
+    [notify]
+  )
+  const dismissMemory = useCallback((id: string) => {
     void useChat.getState().dismissMemoryOffer(id)
-  }
+  }, [])
 
   const hint = !checked
     ? '正在读取模型配置…'
@@ -207,7 +225,12 @@ export default function ChatPage({ notify, onConfigure }: Props) {
         />
       </aside>
       {sideOpen && (
-        <button type="button" className="chat-scrim" onClick={() => setSideOpen(false)} aria-label="收起会话列表" />
+        <button
+          type="button"
+          className="chat-scrim"
+          onClick={() => setSideOpen(false)}
+          aria-label="收起会话列表"
+        />
       )}
 
       <section className="chat-main">
@@ -241,8 +264,7 @@ export default function ChatPage({ notify, onConfigure }: Props) {
         >
           {!isDesktop && (
             <p className="chat-web-note">
-              浏览器预览的对话只存在这个浏览器里，和桌面端不互通；需要搬运请用设置里的备份导出 /
-              导入。
+              浏览器预览的对话只存在这个浏览器里，和桌面端不互通；需要搬运请用设置里的备份导出 / 导入。
             </p>
           )}
           {messages.length === 0 ? (
@@ -289,11 +311,7 @@ export default function ChatPage({ notify, onConfigure }: Props) {
 
         {pickerOpen && (
           <div className="chat-picker">
-            <CardPicker
-              selected={cardIds}
-              onToggle={toggleCard}
-              onClose={() => setPickerOpen(false)}
-            />
+            <CardPicker selected={cardIds} onToggle={toggleCard} onClose={() => setPickerOpen(false)} />
           </div>
         )}
 

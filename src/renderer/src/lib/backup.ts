@@ -120,17 +120,16 @@ function sanitizeKv(rows: unknown[]): KvRow[] {
 
 /** 从当前库收集全量数据 */
 export async function collectBackup(prefs: unknown): Promise<BackupFile> {
-  const [cards, readingItems, visits, todos, conversations, messages, memories, kv] =
-    await Promise.all([
-      db.cards.toArray(),
-      db.readingItems.toArray(),
-      db.visits.toArray(),
-      db.todos.toArray(),
-      db.conversations.toArray(),
-      db.messages.toArray(),
-      db.memories.toArray(),
-      db.kv.toArray()
-    ])
+  const [cards, readingItems, visits, todos, conversations, messages, memories, kv] = await Promise.all([
+    db.cards.toArray(),
+    db.readingItems.toArray(),
+    db.visits.toArray(),
+    db.todos.toArray(),
+    db.conversations.toArray(),
+    db.messages.toArray(),
+    db.memories.toArray(),
+    db.kv.toArray()
+  ])
   return {
     format: BACKUP_FORMAT,
     version: BACKUP_VERSION,
@@ -286,6 +285,10 @@ export function downloadJson(data: unknown, filename: string): void {
   const a = document.createElement('a')
   a.href = url
   a.download = filename
+  a.style.display = 'none'
+  document.body.appendChild(a)
   a.click()
-  URL.revokeObjectURL(url)
+  a.remove()
+  // 立即 revoke 会让部分浏览器认为下载被取消；延后一拍再释放
+  setTimeout(() => URL.revokeObjectURL(url), 1000)
 }

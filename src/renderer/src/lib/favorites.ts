@@ -64,14 +64,22 @@ export async function classifyFavorites(
   }
 
   let cursor = 0
+  let changed = false
   const worker = async () => {
     while (cursor < missing.length) {
       const item = missing[cursor++]
-      cache[item.url] = await classifyCategory(item.title, item.summary)
-      await db.kv.put({ key: FAVORITES_CATEGORY_KEY, value: { ...cache }, at: Date.now() })
+      const baseId = await classifyCategory(item.title, item.summary)
+      // 归类失败保持未分类，下次同步再试；不把失败结果永久缓存
+      if (!baseId) continue
+      cache[item.url] = baseId
+      changed = true
       onProgress?.({ ...cache })
     }
   }
   await Promise.all(Array.from({ length: Math.min(3, missing.length) }, () => worker()))
+  // 本轮结束统一落库：避免每条新收藏都把整份缓存序列化写一次
+  if (changed) {
+    await db.kv.put({ key: FAVORITES_CATEGORY_KEY, value: { ...cache }, at: Date.now() })
+  }
   return cache
 }

@@ -388,7 +388,25 @@ function MessageRow({ message, onRetry }: { message: ChatMessage; onRetry: (id: 
     <div style={assistantRow}>
       {message.content ? (
         <div style={markdown}>
-          <ReactMarkdown remarkPlugins={[remarkGfm]}>{message.content}</ReactMarkdown>
+          <ReactMarkdown
+            remarkPlugins={[remarkGfm]}
+            skipHtml
+            components={{
+              a: ({ href, children }) => (
+                <a
+                  href={href}
+                  onClick={(e) => {
+                    e.preventDefault()
+                    if (href) void window.api.openExternal(href)
+                  }}
+                >
+                  {children}
+                </a>
+              )
+            }}
+          >
+            {message.content}
+          </ReactMarkdown>
         </div>
       ) : (
         <span style={doneNote}>{pending ? '正在想…' : '没有内容'}</span>

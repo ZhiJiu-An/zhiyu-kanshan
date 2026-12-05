@@ -118,6 +118,8 @@ async function classifyReadingItem(
   const cur = get().readingItems.find((r) => r.id === id)
   if (!cur || cur.baseId) return
   const baseId = await classifyCategory(cur.title, cur.summary)
+  // 归类请求失败时保留未分类状态，下次加载再补，不写入错误结果
+  if (!baseId) return
   const latest = get().readingItems.find((r) => r.id === id)
   if (!latest) return
   const next: ReadingItem = { ...latest, baseId }
@@ -135,16 +137,17 @@ export const useApp = create<AppState>((set, get) => ({
     set({ cards })
   },
   addCard: async (c) => {
+    // 卡片本身先落库并更新内存：能量、配置查询等附加玩法失败不能算作保存失败
     await db.cards.put(c)
+    set({ cards: [c, ...get().cards] })
+    void get().refreshPersona()
+    void addEventMemory('card', c.id, `收下了知识卡《${c.title}》`)
     try {
       const cfg = (await window.api.getConfig()) as { pet?: { energy?: boolean } }
       if (cfg?.pet?.energy !== false) await earnEnergy(1)
     } catch {
-      await earnEnergy(1)
+      /* 附加玩法失败可忽略，卡片已经保存成功 */
     }
-    set({ cards: [c, ...get().cards] })
-    void get().refreshPersona()
-    void addEventMemory('card', c.id, `收下了知识卡《${c.title}》`)
   },
 
   settleCard: async (id, r) => {
@@ -191,8 +194,25 @@ export const useApp = create<AppState>((set, get) => ({
   },
 
   deleteCard: async (id) => {
-    await db.cards.delete(id)
-    set({ cards: get().cards.filter((c) => c.id !== id) })
+    await db.transaction('rw', db.cards, db.readingItems, async () => {
+      await db.cards.delete(id)
+      // 收藏文章只保留卡片引用，删卡后要解除，否则无法重新生成
+      const linked = await db.readingItems.where('cardId').equals(id).toArray()
+      for (const row of linked) {
+        const next: ReadingItem = { ...row }
+        delete next.cardId
+        await db.readingItems.put(next)
+      }
+    })
+    set({
+      cards: get().cards.filter((c) => c.id !== id),
+      readingItems: get().readingItems.map((r) => {
+        if (r.cardId !== id) return r
+        const next: ReadingItem = { ...r }
+        delete next.cardId
+        return next
+      })
+    })
     void get().refreshPersona()
   },
 

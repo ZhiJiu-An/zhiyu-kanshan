@@ -3,13 +3,13 @@ import { KNOWLEDGE_BASES, type KnowledgeBaseId } from '@shared/types'
 export const isKnowledgeBaseId = (id: string): id is KnowledgeBaseId =>
   KNOWLEDGE_BASES.some((b) => b.id === id)
 
-/** 自动归类一条内容：低置信度、非法分类或请求失败一律归入收件箱 */
-export async function classifyCategory(title: string, text: string): Promise<KnowledgeBaseId> {
+/** 自动归类一条内容：低置信度或非法分类归入收件箱；请求失败返回 null，调用方自行决定是否重试 */
+export async function classifyCategory(title: string, text: string): Promise<KnowledgeBaseId | null> {
   try {
     const res = await window.api.classify(title, text)
     return res && res.confidence >= 0.5 && isKnowledgeBaseId(res.baseId) ? res.baseId : 'inbox'
   } catch {
-    return 'inbox'
+    return null
   }
 }
 

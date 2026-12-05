@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { DISCOVER_THEMES, themeCover, themeName, themeOf } from './bridge'
+import { DISCOVER_THEMES, themeCover, themeName, themeOf, toUiCard } from './bridge'
 
 const BASE_TO_THEME: Record<string, string> = {
   learning: 'growth',
@@ -33,5 +33,33 @@ describe('发现页 4 主题映射', () => {
     expect(themeCover('life')).toBe('nature')
     expect(themeCover('society')).toBe('books')
     expect(themeCover(null)).toBe('space')
+  })
+})
+
+describe('知识卡日期', () => {
+  it('按本地时区展示，跨 UTC 日界不会错一天', () => {
+    const createdAt = new Date(2026, 0, 2, 0, 30).getTime()
+    const card = toUiCard({
+      id: 'c1',
+      title: '本地日期',
+      conclusion: '结论',
+      points: [],
+      excerpt: '',
+      source: {
+        author: '',
+        platform: 'web',
+        url: 'https://example.com/a',
+        siteName: 'example.com',
+        snapshot: { voteUp: 0, comment: 0, savedAt: createdAt }
+      },
+      baseId: 'tech',
+      tags: [],
+      note: '',
+      confidence: 0.9,
+      originalAlive: true,
+      createdAt,
+      updatedAt: createdAt
+    })
+    expect(card.date).toBe('2026-01-02')
   })
 })

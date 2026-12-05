@@ -95,7 +95,8 @@ export function migrate(raw: Partial<Store> & Record<string, unknown>): Store {
 export function load(): Store {
   try {
     const s = JSON.parse(localStorage.getItem(STORE_KEY) || 'null')
-    return s && Array.isArray(s.cards) ? migrate(s) : defaults
+    // cards 不再写入 localStorage，旧数据里有则迁移，没有就由 IndexedDB 补齐
+    return s && typeof s === 'object' && !Array.isArray(s) ? migrate(s) : defaults
   } catch {
     return defaults
   }

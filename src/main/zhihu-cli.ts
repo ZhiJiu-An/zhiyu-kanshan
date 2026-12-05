@@ -10,6 +10,8 @@ import { app } from 'electron'
 import { zhihuSecret } from './secrets'
 
 const TIMEOUT_MS = 30_000
+/** 直答是长任务，放宽到 120s；超时后强杀子进程 */
+const STREAM_TIMEOUT_MS = 120_000
 
 /** search global 的原始条目，字段以 zhihu-cli 0.6.3 实测为准 */
 export interface RawGlobalItem {
@@ -154,15 +156,45 @@ export async function* answerStream(query: string, model: string): AsyncGenerato
   let stderr = ''
   child.stderr.on('data', (d) => (stderr += d.toString('utf-8')))
 
+  // 结果统一收在这里，避免 error 与 close 都 reject 导致重复上报
+  let spawnError: Error | null = null
+  let timedOut = false
+  let exitCode: number | null = null
+  let ended = false
+  let timer: ReturnType<typeof setTimeout>
+  const closed = new Promise<void>((resolve) => {
+    const finish = () => {
+      if (ended) return
+      ended = true
+      clearTimeout(timer)
+      resolve()
+    }
+    timer = setTimeout(() => {
+      timedOut = true
+      child.kill('SIGKILL')
+    }, STREAM_TIMEOUT_MS)
+    child.on('error', (e) => {
+      spawnError = e
+      finish()
+    })
+    child.on('close', (code) => {
+      exitCode = code
+      finish()
+    })
+  })
+
   try {
     for await (const chunk of child.stdout) {
       yield (chunk as Buffer).toString('utf-8')
     }
   } finally {
-    child.kill()
+    // 消费方提前停止时主动结束子进程；正常退出时进程已经结束
+    if (!ended) child.kill()
   }
 
-  const code: number | null = await new Promise((r) => child.on('close', r))
+  await closed
+  if (spawnError) throw spawnError
+  if (timedOut) throw new Error(`zhihu-cli 直答超时（${STREAM_TIMEOUT_MS / 1000}s）：${query}`)
   // stderr 为空时也要报错，否则异常退出会被当成正常结束
-  if (code !== 0) throw new Error(stderr || `zhihu-cli 退出码 ${code}`)
+  if (exitCode !== 0) throw new Error(stderr || `zhihu-cli 退出码 ${exitCode}`)
 }

@@ -157,6 +157,19 @@ export class ZhiYuDB extends Dexie {
       messages: 'id, conversationId, createdAt',
       memories: 'id, kind, source, originId, createdAt, updatedAt, lastUsedAt, *keywords'
     })
+    // v7 给收藏文章补 cardId 索引：删除知识卡时要按它清空关联
+    this.version(7).stores({
+      cards: 'id, baseId, createdAt, *tags',
+      quota: 'APIID, date',
+      audit: '++id, at, action',
+      kv: 'key',
+      readingItems: 'id, url, addedAt, readAt, cardId',
+      visits: 'day',
+      todos: 'id, day, remindAt',
+      conversations: 'id, updatedAt',
+      messages: 'id, conversationId, createdAt',
+      memories: 'id, kind, source, originId, createdAt, updatedAt, lastUsedAt, *keywords'
+    })
   }
 }
 

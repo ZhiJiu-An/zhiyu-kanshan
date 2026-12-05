@@ -149,7 +149,8 @@ export function useDiscoverFeed(onQuotaConsumed?: () => void): DiscoverFeed {
 
   const quotaRef = useRef(onQuotaConsumed)
   quotaRef.current = onQuotaConsumed
-  const searchingRef = useRef(false)
+  /** 热榜与搜索共用的单调序号：只让最新一次请求改写列表 */
+  const seqRef = useRef(0)
 
   const applyMeta = useCallback((res: { demo?: boolean; reason?: string }) => {
     setDemo(!!res.demo)
@@ -157,11 +158,14 @@ export function useDiscoverFeed(onQuotaConsumed?: () => void): DiscoverFeed {
   }, [])
 
   const loadHot = useCallback(async (force = false) => {
+    const seq = ++seqRef.current
     setLoading(true)
+    setSearching(false)
     setFail('')
     setTopic('all')
     try {
       const res = await cached('hot', 30 * 60_000, () => window.api.hot(30), { force })
+      if (seq !== seqRef.current) return
       setItems(res.items.map(mapHot))
       setGlobalItems([])
       setMode('hot')
@@ -170,11 +174,12 @@ export function useDiscoverFeed(onQuotaConsumed?: () => void): DiscoverFeed {
       setFetchedAt(typeof res.fetchedAt === 'number' ? res.fetchedAt : Date.now())
       applyMeta(res)
     } catch (e) {
+      if (seq !== seqRef.current) return
       setItems([])
       setFetchedAt(null)
       setFail(prettyError(e))
     } finally {
-      setLoading(false)
+      if (seq === seqRef.current) setLoading(false)
       // 热榜调用结束后刷新额度，界面不用重新进页面
       quotaRef.current?.()
     }
@@ -187,25 +192,27 @@ export function useDiscoverFeed(onQuotaConsumed?: () => void): DiscoverFeed {
   const searchZhihu = useCallback(
     async (q: string) => {
       const query = q.trim()
-      if (!query || searchingRef.current) return
-      searchingRef.current = true
+      if (!query) return
+      const seq = ++seqRef.current
       setSearching(true)
+      setLoading(false)
       setFail('')
       setTopic('all')
       setSearched(query)
       setMode('zhihu')
       try {
         const res = await searchCache.get<SearchResponse>('zhihu', query, () => window.api.search(query, 10))
+        if (seq !== seqRef.current) return
         setItems((res.items ?? []).map(mapSearch))
         setGlobalItems([])
         applyMeta(res)
         quotaRef.current?.()
       } catch (e) {
+        if (seq !== seqRef.current) return
         setItems([])
         setFail(prettyError(e))
       } finally {
-        searchingRef.current = false
-        setSearching(false)
+        if (seq === seqRef.current) setSearching(false)
       }
     },
     [applyMeta]

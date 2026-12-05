@@ -8,7 +8,7 @@ import {
   ExternalLink,
   Search
 } from 'lucide-react'
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { buildCard } from '@/lib/card'
 import { baseNameOf } from '@/lib/category'
 import { useApp } from '@/stores/app'
@@ -51,21 +51,30 @@ export default function KnowledgeLibrary({ section, onSection, query, onQuery, o
   const [baseFilter, setBaseFilter] = useState('全部')
   const [active, setActive] = useState<ReadingItem | null>(null)
   const savedAsk = useAsk()
-  const match = (text: string) => text.toLowerCase().includes(query.trim().toLowerCase())
-  const visibleItems = readingItems.filter(
-    (r) =>
-      match(r.title + r.summary + r.author) &&
-      (filter === '全部' || (filter === '已读') === Boolean(r.readAt)) &&
-      (savedBaseFilter === '全部' || baseNameOf(r.baseId) === savedBaseFilter)
-  )
+  // 列表只在源数据或筛选条件变化时重建，开关抽屉不触发全量过滤
+  const visibleItems = useMemo(() => {
+    const needle = query.trim().toLowerCase()
+    const match = (text: string) => text.toLowerCase().includes(needle)
+    return readingItems.filter(
+      (r) =>
+        match(r.title + r.summary + r.author) &&
+        (filter === '全部' || (filter === '已读') === Boolean(r.readAt)) &&
+        (savedBaseFilter === '全部' || baseNameOf(r.baseId) === savedBaseFilter)
+    )
+  }, [readingItems, filter, savedBaseFilter, query])
   const savedBaseCount = (t: string) =>
     readingItems.filter((r) => t === '全部' || baseNameOf(r.baseId) === t).length
-  const uiCards = cards.map((c) => toUiCard(c))
-  const visibleCards = uiCards.filter(
-    (c) => (baseFilter === '全部' || c.tag === baseFilter) && match(c.title + c.summary + c.note)
-  )
+  const uiCards = useMemo(() => cards.map((c) => toUiCard(c)), [cards])
+  const visibleCards = useMemo(() => {
+    const needle = query.trim().toLowerCase()
+    return uiCards.filter(
+      (c) =>
+        (baseFilter === '全部' || c.tag === baseFilter) &&
+        (c.title + c.summary + c.note).toLowerCase().includes(needle)
+    )
+  }, [uiCards, baseFilter, query])
   const baseCount = (t: string) => uiCards.filter((c) => t === '全部' || c.tag === t).length
-  const pending = readingItems.filter((r) => !r.readAt).length
+  const pending = useMemo(() => readingItems.filter((r) => !r.readAt).length, [readingItems])
 
   const cardOf = (r: ReadingItem): KnowledgeCard | undefined => {
     if (r.cardId) {
@@ -268,9 +277,7 @@ export default function KnowledgeLibrary({ section, onSection, query, onQuery, o
             {!visibleItems.length && (
               <div className="empty">
                 <Bookmark />
-                <h3>
-                  {readingItems.length === 0 ? '收藏文章还是空的' : '没有符合筛选条件的收藏'}
-                </h3>
+                <h3>{readingItems.length === 0 ? '收藏文章还是空的' : '没有符合筛选条件的收藏'}</h3>
                 <p>去发现页收藏，或点右上角「添加内容」粘贴链接；这里不会显示示例文章。</p>
               </div>
             )}
@@ -279,12 +286,7 @@ export default function KnowledgeLibrary({ section, onSection, query, onQuery, o
       )}
       {section === '知识卡' && (
         <>
-          <CategoryFilter
-            value={baseFilter}
-            onChange={setBaseFilter}
-            count={baseCount}
-            label="知识库分类"
-          />
+          <CategoryFilter value={baseFilter} onChange={setBaseFilter} count={baseCount} label="知识库分类" />
           <div className="knowledge-grid">
             {visibleCards.map((c) => (
               <button className="knowledge-card" key={c.id} onClick={() => onOpen(c)}>

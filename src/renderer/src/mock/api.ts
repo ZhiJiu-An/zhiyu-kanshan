@@ -89,8 +89,8 @@ const store = {
 }
 
 /** 关键词归类，够前端调样式用 */
-function guessBase(title: string): { baseId: string; confidence: number; tags: string[] } {
-  const t = title
+function guessBase(title: string, text = ''): { baseId: string; confidence: number; tags: string[] } {
+  const t = `${title}\n${text}`
   const table: [RegExp, string][] = [
     [/马斯克|特斯拉|腾讯|阿里|理想|宁德|商业|公司|市值|营收/, 'business'],
     [/模型|AI|芯片|编程|算法|技术|腾讯云/, 'tech'],
@@ -110,19 +110,35 @@ export function installMockApi() {
 
   const api = {
     hot: async (limit: number) => {
-      if (!(await hasDevApi())) {
-        return { items: offlineHot(limit), demo: true, reason: OFFLINE_REASON, fetchedAt: Date.now() }
+      const offline = () => ({
+        items: offlineHot(limit),
+        demo: true,
+        reason: OFFLINE_REASON,
+        fetchedAt: Date.now()
+      })
+      if (!(await hasDevApi())) return offline()
+      try {
+        const res = await devGet<{ items: unknown[]; fetchedAt?: number }>('hot', { limit })
+        return { items: res.items, demo: false, reason: '', fetchedAt: res.fetchedAt ?? Date.now() }
+      } catch {
+        // dev server 在但 CLI 挂了：退回离线演示数据，页面不空白
+        return offline()
       }
-      const res = await devGet<{ items: unknown[]; fetchedAt?: number }>('hot', { limit })
-      return { items: res.items, demo: false, reason: '', fetchedAt: res.fetchedAt ?? Date.now() }
     },
     search: async (query: string, count: number, scope: 'zhihu' | 'global' = 'zhihu') => {
-      if (!(await hasDevApi())) {
-        const items = scope === 'global' ? offlineGlobalSearch(query, count) : offlineSearch(query, count)
-        return { items, demo: true, reason: OFFLINE_REASON, scope }
+      const offline = () => ({
+        items: scope === 'global' ? offlineGlobalSearch(query, count) : offlineSearch(query, count),
+        demo: true,
+        reason: OFFLINE_REASON,
+        scope
+      })
+      if (!(await hasDevApi())) return offline()
+      try {
+        const res = await devGet<{ items: unknown[] }>('search', { query, count, scope })
+        return { ...res, demo: false, reason: '', scope }
+      } catch {
+        return offline()
       }
-      const res = await devGet<{ items: unknown[] }>('search', { query, count, scope })
-      return { ...res, demo: false, reason: '', scope }
     },
     /** 与主进程一致：失败时回落空列表并带回真实原因，不静默吞掉错误 */
     favorites: async (limit = 20) => {
@@ -153,7 +169,15 @@ export function installMockApi() {
         return { items: [], demo: true, reason: e instanceof Error ? e.message : String(e) }
       }
     },
-    quota: async () => ((await hasDevApi()) ? devGet<QuotaItem[]>('quota') : offlineQuota()),
+    quota: async () => {
+      if (!(await hasDevApi())) return offlineQuota()
+      try {
+        return await devGet<QuotaItem[]>('quota')
+      } catch {
+        // 额度拿不到不阻断页面，用离线示例额度显示
+        return offlineQuota()
+      }
+    },
 
     answer: (query: string) => {
       const requestId = `web-${Date.now()}`
@@ -205,9 +229,9 @@ export function installMockApi() {
       }
     },
 
-    classify: async (title: string) => {
+    classify: async (title: string, text = '') => {
       await delay(900)
-      return guessBase(title)
+      return guessBase(title, text)
     },
 
     /** 聊天：走 dev server 的 /__api/llm 中转，按 SSE 增量回推，形状与桌面端一致 */

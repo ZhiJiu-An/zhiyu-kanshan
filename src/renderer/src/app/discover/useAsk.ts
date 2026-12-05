@@ -84,6 +84,8 @@ export function useAsk(): AskState {
   const reqRef = useRef('')
   const busyRef = useRef(false)
   const aliveRef = useRef(true)
+  /** 每轮提问的序号：重置或新一轮开始后，旧请求的结果直接丢弃 */
+  const runRef = useRef(0)
   const lastRef = useRef<{ question: string; opts: AskOptions } | null>(null)
 
   useEffect(() => {
@@ -125,6 +127,7 @@ export function useAsk(): AskState {
 
     busyRef.current = true
     lastRef.current = { question: q, opts }
+    const runId = ++runRef.current
     reqRef.current = ''
     setQuestion(q)
     setAnswer('')
@@ -176,6 +179,8 @@ export function useAsk(): AskState {
       }
     }
 
+    // 搜索期间可能被重置或开始了新一轮，旧结果不再上屏
+    if (runRef.current !== runId) return
     if (!aliveRef.current) {
       busyRef.current = false
       return
@@ -191,19 +196,23 @@ export function useAsk(): AskState {
       const { requestId, done } = window.api.answer(buildAskQuery(q, zhihu, opts.context), 'zhida-fast-1p5')
       reqRef.current = requestId
       const res = (await done) as { ok?: boolean; error?: string } | undefined
-      if (aliveRef.current && res && res.ok === false) {
+      // 旧请求失败晚于新请求开始时，不能改写新问题状态
+      if (reqRef.current !== requestId || runRef.current !== runId) return
+      if (res && res.ok === false) {
         setPhase('error')
         setFail(prettyError(res.error ?? '直答失败'))
       }
     } catch (e) {
-      if (aliveRef.current) {
+      if (aliveRef.current && runRef.current === runId) {
         setPhase('error')
         setFail(prettyError(e))
       }
     } finally {
-      busyRef.current = false
-      // 直答成功或失败都刷新额度，界面上剩余次数立刻跟上
-      void useApp.getState().loadQuota()
+      if (runRef.current === runId) {
+        busyRef.current = false
+        // 直答成功或失败都刷新额度，界面上剩余次数立刻跟上
+        void useApp.getState().loadQuota()
+      }
     }
   }, [])
 
@@ -213,6 +222,7 @@ export function useAsk(): AskState {
   }, [ask])
 
   const reset = useCallback(() => {
+    runRef.current += 1
     reqRef.current = ''
     busyRef.current = false
     setPhase('idle')

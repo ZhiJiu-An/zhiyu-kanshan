@@ -20,7 +20,7 @@ function Card({ item, onOpen }: { item: FeedItem; onOpen: () => void }) {
         <p>{item.summary || '接口没返回摘要，点开可查看原文。'}</p>
         <div className="article-meta">
           <span>{item.kind === 'web' ? '外部资料' : '问问看山'}</span>
-          <button className="icon-button" onClick={onOpen} title="问问看山">
+          <button className="icon-button" onClick={onOpen} title="问问看山" aria-label="问问看山">
             <Sparkles size={16} />
           </button>
         </div>

@@ -1,5 +1,5 @@
 import { Bookmark, ExternalLink, RefreshCw, Sparkles, X } from 'lucide-react'
-import { useEffect } from 'react'
+import { useEffect, useRef } from 'react'
 import type { DiscoverThemeId } from '../bridge'
 import { themeName } from '../bridge'
 import { AnswerBody } from './AnswerPanel'
@@ -36,6 +36,9 @@ interface DetailDrawerProps {
   saveHint?: string
 }
 
+const FOCUSABLE =
+  'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
+
 export default function DetailDrawer({
   item,
   ask,
@@ -52,14 +55,51 @@ export default function DetailDrawer({
   allowEmptySave = false,
   saveHint = '直答会写入知识卡，保存后仍可编辑。'
 }: DetailDrawerProps) {
+  const panelRef = useRef<HTMLElement | null>(null)
+  // 用 ref 持有最新的关闭回调：避免父级每次渲染都让焦点陷阱重新执行
+  const closeRef = useRef(onClose)
+  closeRef.current = onClose
+  const open = !!item
+
   useEffect(() => {
-    if (!item) return
+    if (!open) return
+    const previous = document.activeElement as HTMLElement | null
+    const panel = panelRef.current
+    const focusables = () =>
+      Array.from(panel?.querySelectorAll<HTMLElement>(FOCUSABLE) ?? []).filter(
+        (el) => el.offsetParent !== null || el === document.activeElement
+      )
+
+    focusables()[0]?.focus()
+
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose()
+      if (e.key === 'Escape') {
+        closeRef.current()
+        return
+      }
+      if (e.key !== 'Tab' || !panel) return
+      const list = focusables()
+      if (!list.length) return
+      const first = list[0]
+      const last = list[list.length - 1]
+      const active = document.activeElement
+      if (e.shiftKey) {
+        if (active === first || !panel.contains(active)) {
+          e.preventDefault()
+          last.focus()
+        }
+      } else if (active === last || !panel.contains(active)) {
+        e.preventDefault()
+        first.focus()
+      }
     }
+
     window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [item, onClose])
+    return () => {
+      window.removeEventListener('keydown', onKey)
+      if (previous && document.contains(previous)) previous.focus()
+    }
+  }, [open])
 
   if (!item) return null
   const busy = ask.phase === 'seeking' || ask.phase === 'streaming'
@@ -71,7 +111,14 @@ export default function DetailDrawer({
         if (e.target === e.currentTarget) onClose()
       }}
     >
-      <aside className="discover-drawer" role="dialog" aria-modal="true" aria-label={item.title}>
+      <aside
+        ref={panelRef}
+        className="discover-drawer"
+        role="dialog"
+        aria-modal="true"
+        aria-label={item.title}
+        tabIndex={-1}
+      >
         <header className="drawer-head">
           <span className="mini-tag">
             {themeLabel ?? `${themeName(item.theme)} · ${item.kind === 'web' ? '全网' : '知乎'}`}

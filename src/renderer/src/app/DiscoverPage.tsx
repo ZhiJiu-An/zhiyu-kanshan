@@ -50,6 +50,8 @@ export default function DiscoverPage({
   const feed = useDiscoverFeed(loadQuota)
   const free = useAsk()
   const itemAsk = useAsk()
+  /** reset 是稳定的 useCallback；只依赖它，避免每次渲染都重建 openItem */
+  const resetItemAsk = itemAsk.reset
 
   const [input, setInput] = useState('')
   const [prefs, setPrefs] = useState<AskPrefs>(readPrefs)
@@ -125,10 +127,10 @@ export default function DiscoverPage({
         openUrl(item.url)
         return
       }
-      itemAsk.reset()
+      resetItemAsk()
       setActive(item)
     },
-    [itemAsk, openUrl]
+    [resetItemAsk, openUrl]
   )
 
   const askQuestion = (text?: string) => {
@@ -189,14 +191,15 @@ export default function DiscoverPage({
 
   const saveFree = async () => {
     if (!free.answer.trim() || freeSaved) return
-    setFreeSaved(true)
-    await storeCard({
+    const ok = await storeCard({
       title: free.question,
       url: `https://www.zhihu.com/search?type=content&q=${encodeURIComponent(free.question)}`,
       author: '知乎搜索',
       summary: free.background[0]?.summary ?? '',
       answer: free.answer
     })
+    // 保存失败保持未保存态，用户可以再点一次
+    if (ok) setFreeSaved(true)
   }
 
   const explainActive = () => {
@@ -241,7 +244,7 @@ export default function DiscoverPage({
       pendingFocus.current = null
       if (found.kind === 'web') openUrl(found.url)
       else {
-        itemAsk.reset()
+        resetItemAsk()
         setActive(found)
       }
       return
@@ -251,7 +254,7 @@ export default function DiscoverPage({
       pendingFocus.current = null
       notifyRef.current('没有在当前列表里找到这条内容，先搜索一下试试')
     }
-  }, [itemAsk, openUrl])
+  }, [resetItemAsk, openUrl])
 
   const focusNonce = focusTarget?.n ?? 0
   useEffect(() => {

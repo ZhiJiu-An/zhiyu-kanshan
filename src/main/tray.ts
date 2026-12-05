@@ -1,3 +1,5 @@
+import { existsSync } from 'node:fs'
+import { join } from 'node:path'
 import { app, Menu, nativeImage, Tray } from 'electron'
 import { loadConfig, saveConfig } from './config'
 import { broadcastPetConfig, createMainWindow, createPetWindow, getPetWindow, markQuitting } from './windows'
@@ -52,11 +54,25 @@ export function rebuildTrayMenu(): void {
   tray.setContextMenu(buildMenu())
 }
 
+/** 优先用打包资源里的图标，开发态回落到仓库 resources/；都缺失时才用空图兜底 */
+function trayImage() {
+  const file = [
+    join(process.resourcesPath, 'icon.png'),
+    join(app.getAppPath(), 'resources', 'icon.png')
+  ].find((p) => existsSync(p))
+  if (!file) return nativeImage.createEmpty()
+  const image = nativeImage.createFromPath(file)
+  if (image.isEmpty()) return nativeImage.createEmpty()
+  // 菜单栏固定 16pt；macOS 用模板图跟随明暗色自动反色
+  const sized = image.resize({ width: 16, height: 16 })
+  if (process.platform === 'darwin') sized.setTemplateImage(true)
+  return sized
+}
+
 export function createTray(): Tray {
   if (tray) return tray
 
-  // 无图标资源时用空图，避免启动崩溃
-  tray = new Tray(nativeImage.createEmpty())
+  tray = new Tray(trayImage())
   tray.setToolTip('看山·知隅')
   rebuildTrayMenu()
   return tray

@@ -143,12 +143,13 @@ export default function Workspace() {
     memories: []
   }
 
-  const notify = (text: string) => {
+  /** 引用稳定的提示函数：向下传递时不让子组件因父级渲染而失效 */
+  const notify = useCallback((text: string) => {
     setToast(text)
     setToastAction(null)
     if (timer.current) clearTimeout(timer.current)
     timer.current = setTimeout(() => setToast(''), 3500)
-  }
+  }, [])
 
   /** 保存知识卡后显示归类结果；点击整条提示直接打开卡片，可改知识库 */
   const notifyCardSettled = (cardId: string, baseName: string) => {
@@ -310,7 +311,11 @@ export default function Workspace() {
 
   useEffect(() => {
     try {
-      localStorage.setItem(STORE_KEY, JSON.stringify(s))
+      // 知识卡以 IndexedDB 为准，localStorage 只存偏好，避免整份卡片重复占空间
+      localStorage.setItem(
+        STORE_KEY,
+        JSON.stringify(s, (key, value) => (key === 'cards' ? undefined : value))
+      )
     } catch {
       setToast('本地存储失败，请导出数据备份。')
     }

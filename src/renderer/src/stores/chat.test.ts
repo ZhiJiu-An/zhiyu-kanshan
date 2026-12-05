@@ -243,6 +243,58 @@ describe('流式与停止', () => {
     expect(assistant?.content).toBe('写到一半')
   })
 
+  it('快速双击发送只产生一条用户消息', async () => {
+    await seedConversations()
+    await useChat.getState().selectConversation('a')
+
+    const [first, second] = await Promise.all([
+      useChat.getState().sendMessage('连续发送'),
+      useChat.getState().sendMessage('连续发送')
+    ])
+
+    expect([first, second].sort()).toEqual(['busy', 'ok'])
+    const users = (await fake.messages.toArray()).filter((r) => r.role === 'user')
+    expect(users).toHaveLength(1)
+  })
+
+  it('生成中切换会话不串消息，切回可见完成回答', async () => {
+    await seedConversations()
+    await useChat.getState().selectConversation('a')
+
+    let reqId = ''
+    const gate: { release?: (v: { ok: boolean }) => void } = {}
+    impl = async (requestId) => {
+      if (requestId.startsWith('summary-')) return { ok: true }
+      reqId = requestId
+      emitChunk(requestId, '先写一半')
+      return new Promise((resolve) => {
+        gate.release = resolve
+      })
+    }
+
+    const sending = useChat.getState().sendMessage('问题 A')
+    await vi.waitFor(() => expect(reqId).not.toBe(''))
+    await useChat.getState().selectConversation('b')
+    emitChunk(reqId, '，再写一半')
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(useChat.getState().messages).toEqual([])
+
+    gate.release?.({ ok: true })
+    await sending
+    expect(useChat.getState().messages).toEqual([])
+    expect(useChat.getState().streaming).toBe(false)
+
+    await useChat.getState().selectConversation('a')
+    const assistant = useChat.getState().messages.at(-1)
+    expect(assistant?.role).toBe('assistant')
+    expect(assistant?.content).toBe('先写一半，再写一半')
+    expect(assistant?.status).toBe('done')
+
+    const rows = (await fake.messages.toArray()).filter((r) => r.role === 'assistant')
+    expect(rows).toHaveLength(1)
+    expect(rows[0].conversationId).toBe('a')
+  })
+
   it('失败消息不落库，重试复用同一条占位', async () => {
     impl = async () => ({ ok: false, error: '超时', kind: 'timeout' })
     await useChat.getState().sendMessage('会失败')

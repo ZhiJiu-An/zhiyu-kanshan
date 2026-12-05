@@ -2,6 +2,7 @@
 
 import { KNOWLEDGE_BASES, type KnowledgeBaseId } from '@shared/types'
 import { ExternalLink, Trash2, X } from 'lucide-react'
+import { useEffect, useRef } from 'react'
 import type { Card } from '../data'
 
 interface Props {
@@ -25,6 +26,30 @@ export default function CardModal({
   onDelete,
   notify
 }: Props) {
+  const answerRef = useRef(card.answer || '')
+  const noteRef = useRef(card.note)
+  const savedAnswerRef = useRef(card.answer || '')
+  const savedNoteRef = useRef(card.note)
+  const saveRef = useRef({ id: card.id, onSaveAnswer, onSaveNote })
+  saveRef.current = { id: card.id, onSaveAnswer, onSaveNote }
+  /** 删除导致卸载时不要再兜底保存，否则可能把刚删的卡片写回库 */
+  const skipSaveRef = useRef(false)
+
+  useEffect(() => {
+    answerRef.current = card.answer || ''
+    noteRef.current = card.note
+  }, [card.answer, card.note])
+
+  // 未失焦就直接关窗时兜底保存，避免最后一段编辑丢失
+  useEffect(() => {
+    return () => {
+      if (skipSaveRef.current) return
+      const save = saveRef.current
+      if (answerRef.current !== savedAnswerRef.current) save.onSaveAnswer(save.id, answerRef.current)
+      if (noteRef.current !== savedNoteRef.current) save.onSaveNote(save.id, noteRef.current)
+    }
+  }, [])
+
   return (
     <>
       <button className="icon-button modal-close" onClick={onClose} aria-label="关闭">
@@ -45,7 +70,10 @@ export default function CardModal({
           value={card.answer || ''}
           placeholder="这张卡还没有直答内容，可以在这里补充。"
           onChange={(e) => onChange({ ...card, answer: e.target.value })}
-          onBlur={() => onSaveAnswer(card.id, card.answer || '')}
+          onBlur={() => {
+            savedAnswerRef.current = card.answer || ''
+            onSaveAnswer(card.id, card.answer || '')
+          }}
         />
       </label>
       <label>
@@ -54,7 +82,10 @@ export default function CardModal({
           rows={4}
           value={card.note}
           onChange={(e) => onChange({ ...card, note: e.target.value })}
-          onBlur={() => onSaveNote(card.id, card.note)}
+          onBlur={() => {
+            savedNoteRef.current = card.note
+            onSaveNote(card.id, card.note)
+          }}
         />
       </label>
       <p className="fine-print">摘要与直答来自保存时的内容 · 直答和笔记失焦自动保存</p>
@@ -93,6 +124,7 @@ export default function CardModal({
           className="text-button danger"
           onClick={() => {
             if (window.confirm('确定删除这张知识卡吗？')) {
+              skipSaveRef.current = true
               onDelete(card.id)
               onClose()
               notify('知识卡已删除')

@@ -46,15 +46,23 @@ function newId(): string {
 
 async function migrateReadingItems(raw: LegacyStore | null): Promise<void> {
   const links = Array.isArray(raw?.links) ? raw.links : []
+  // 旧 id → 新条目 id：旧 readLinks 只存 id，沿用旧 id 或映射到已存在条目
+  const idMap = new Map<string, string>()
   let base = Date.now()
   for (const l of links) {
     const url = typeof l?.source === 'string' ? l.source.trim() : ''
     if (!url || !/^https?:\/\//i.test(url)) continue
+    const legacyId = typeof l?.id === 'string' && l.id ? l.id : ''
     const exists = await db.readingItems.where('url').equals(url).first()
-    if (exists) continue
+    if (exists) {
+      if (legacyId) idMap.set(legacyId, exists.id)
+      continue
+    }
     const at = typeof l.date === 'string' ? Date.parse(l.date) : NaN
+    // 优先沿用旧 id，让 readLinks 能直接命中；id 已被占用时再生成新 id
+    const id = legacyId && !(await db.readingItems.get(legacyId)) ? legacyId : newId()
     const item: ReadingItem = {
-      id: newId(),
+      id,
       url,
       title: String(l.title || url),
       author: '',
@@ -65,12 +73,14 @@ async function migrateReadingItems(raw: LegacyStore | null): Promise<void> {
       readAt: null
     }
     await db.readingItems.put(item)
+    if (legacyId) idMap.set(legacyId, id)
   }
 
-  // 旧「已读链接」只有 id，按 id 找回迁移后的条目
+  // 旧「已读链接」只有 id，按映射（或旧 id）找回迁移后的条目
   const readLinks = Array.isArray(raw?.readLinks) ? raw.readLinks : []
   for (const id of readLinks) {
-    const item = await db.readingItems.get(String(id))
+    const itemId = idMap.get(String(id)) ?? String(id)
+    const item = await db.readingItems.get(itemId)
     if (item && !item.readAt) await db.readingItems.update(item.id, { readAt: Date.now() })
   }
 

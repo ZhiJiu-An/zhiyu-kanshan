@@ -31,6 +31,35 @@ function pageUrl(page: 'index' | 'pet'): { url?: string; file?: string } {
   return { file: join(__dirname, `../renderer/${page}.html`) }
 }
 
+/** 只认应用自身入口：开发态限定 dev server 域名，打包态只认本地 file:// */
+function isAppPage(rawUrl: string): boolean {
+  try {
+    const url = new URL(rawUrl)
+    const name = url.pathname.split('/').pop()
+    if (name !== 'index.html' && name !== 'pet.html') return false
+    if (DEV_URL) return rawUrl.startsWith(DEV_URL)
+    return url.protocol === 'file:'
+  } catch {
+    return false
+  }
+}
+
+/**
+ * 所有窗口共用的导航加固：页面内跳转只允许留在应用自身入口，
+ * 新窗口一律拒绝并交给系统浏览器，避免渲染层被外部网页替换。
+ */
+function hardenWindow(win: BrowserWindow): void {
+  win.webContents.on('will-navigate', (event, url) => {
+    if (isAppPage(url)) return
+    event.preventDefault()
+    void openExternalSafe(url).catch(() => {})
+  })
+  win.webContents.setWindowOpenHandler(({ url }) => {
+    void openExternalSafe(url).catch(() => {})
+    return { action: 'deny' }
+  })
+}
+
 export function createMainWindow(): BrowserWindow {
   if (mainWindow && !mainWindow.isDestroyed()) {
     mainWindow.show()
@@ -68,10 +97,7 @@ export function createMainWindow(): BrowserWindow {
     }
   })
 
-  mainWindow.webContents.setWindowOpenHandler(({ url }) => {
-    void openExternalSafe(url).catch(() => {})
-    return { action: 'deny' }
-  })
+  hardenWindow(mainWindow)
 
   mainWindow.webContents.on('render-process-gone', (_e, details) => {
     log.error('window:main:render-process-gone', details.reason, details.exitCode)
@@ -192,6 +218,8 @@ export function createPetWindow(): BrowserWindow {
   const target = pageUrl('pet')
   if (target.url) petWindow.loadURL(target.url)
   else petWindow.loadFile(target.file!)
+
+  hardenWindow(petWindow)
 
   petWindow.on('ready-to-show', () => {
     petWindow?.showInactive()

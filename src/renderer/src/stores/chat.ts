@@ -94,6 +94,28 @@ const uid = (prefix: string) =>
 /** 当前正在进行的生成；停止与删除会话都靠它找到 requestId */
 let active: { requestId: string; conversationId: string; assistantId: string } | null = null
 
+/** 发送入口的同步锁：覆盖建会话、读配置、搜网页等 generate 之前的 await 空窗 */
+let sending = false
+
+/** 生成中的助手消息：切走会话时继续累积，切回时用库 + 这里补全 */
+const live = new Map<string, ChatMessage>()
+
+/** 删除会话时丢掉尚未落库的生成内容，避免结束后又写回已删会话 */
+function dropLive(conversationId: string): void {
+  for (const [id, message] of live) {
+    if (message.conversationId === conversationId) live.delete(id)
+  }
+}
+
+/** 把生成中的消息合并进读库结果，切回正在生成的会话时能立即看到已生成部分 */
+function withLive(conversationId: string, messages: ChatMessage[]): ChatMessage[] {
+  const extra = [...live.values()].filter(
+    (m) => m.conversationId === conversationId && !messages.some((x) => x.id === m.id)
+  )
+  if (extra.length === 0) return messages
+  return [...messages, ...extra].sort((a, b) => a.createdAt - b.createdAt)
+}
+
 async function loadMessages(conversationId: string): Promise<ChatMessage[]> {
   return db.messages.where('conversationId').equals(conversationId).sortBy('createdAt')
 }
@@ -215,17 +237,25 @@ export const useChat = create<ChatState>((set, get) => {
   ): Promise<void> {
     const assistant = get().messages.find((m) => m.id === assistantId)
     if (!assistant) return
+    // 整个生成过程固定用发起时的会话 id：期间切走也写回原会话
+    const conversationId = assistant.conversationId
     const requestId = uid('r')
-    active = { requestId, conversationId: assistant.conversationId, assistantId }
+    active = { requestId, conversationId, assistantId }
+    live.set(assistantId, assistant)
     set({ streaming: true })
 
     const off = window.api.onLlmChunk((p) => {
       if (p.requestId !== requestId) return
-      set((s) => ({
-        messages: s.messages.map((m) =>
-          m.id === assistantId ? { ...m, content: m.content + p.chunk } : m
-        )
-      }))
+      const prev = live.get(assistantId)
+      if (!prev) return
+      const updated = { ...prev, content: prev.content + p.chunk }
+      live.set(assistantId, updated)
+      // 只在用户还停在这个会话时改视图，其他会话的列表不受影响
+      if (get().currentId === conversationId) {
+        set((s) => ({
+          messages: s.messages.map((m) => (m.id === assistantId ? updated : m))
+        }))
+      }
     })
 
     let result: LlmChatResult
@@ -238,7 +268,8 @@ export const useChat = create<ChatState>((set, get) => {
       if (active?.requestId === requestId) active = null
     }
 
-    const current = get().messages.find((m) => m.id === assistantId)
+    const current = live.get(assistantId)
+    live.delete(assistantId)
     if (!current) {
       set({ streaming: false })
       return
@@ -264,7 +295,9 @@ export const useChat = create<ChatState>((set, get) => {
       }
     }
 
-    set({ messages: get().messages.map((m) => (m.id === assistantId ? next : m)) })
+    if (get().currentId === conversationId) {
+      set({ messages: get().messages.map((m) => (m.id === assistantId ? next : m)) })
+    }
     await finish(next)
   }
 
@@ -295,7 +328,7 @@ export const useChat = create<ChatState>((set, get) => {
           currentId && currentId === get().currentId
             ? get().messages
             : currentId
-              ? await loadMessages(currentId)
+              ? withLive(currentId, await loadMessages(currentId))
               : []
         set({ conversations, currentId, messages })
       } finally {
@@ -306,7 +339,7 @@ export const useChat = create<ChatState>((set, get) => {
     selectConversation: async (id) => {
       const leftId = get().currentId
       if (leftId === id) return
-      set({ currentId: id, messages: await loadMessages(id) })
+      set({ currentId: id, messages: withLive(id, await loadMessages(id)) })
       summarizeOnLeave(leftId, id)
     },
 
@@ -353,6 +386,7 @@ export const useChat = create<ChatState>((set, get) => {
 
     deleteConversation: async (id) => {
       if (active?.conversationId === id) await get().stopGenerating()
+      dropLive(id)
       await db.transaction('rw', db.conversations, db.messages, async () => {
         await db.messages.where('conversationId').equals(id).delete()
         await db.conversations.delete(id)
@@ -394,73 +428,78 @@ export const useChat = create<ChatState>((set, get) => {
     sendMessage: async (raw) => {
       const text = raw.trim()
       if (!text) return 'empty'
-      if (get().streaming || get().searching) return 'busy'
+      // 同步上锁：建会话 / 读配置 / 搜网页都在 generate 之前，不能只靠 streaming
+      if (sending || get().streaming || get().searching) return 'busy'
+      sending = true
+      try {
+        let conversationId = get().currentId
+        if (!conversationId) conversationId = await get().createConversation()
+        const conv = get().conversations.find((c) => c.id === conversationId)
+        if (!conv) return 'missing'
 
-      let conversationId = get().currentId
-      if (!conversationId) conversationId = await get().createConversation()
-      const conv = get().conversations.find((c) => c.id === conversationId)
-      if (!conv) return 'missing'
+        const history = get().messages
+        const now = Date.now()
+        const user: ChatMessage = {
+          id: uid('m'),
+          conversationId,
+          role: 'user',
+          content: text,
+          createdAt: now,
+          status: 'done'
+        }
+        const assistant: ChatMessage = {
+          id: uid('m'),
+          conversationId,
+          role: 'assistant',
+          content: '',
+          createdAt: now + 1,
+          status: 'streaming'
+        }
 
-      const history = get().messages
-      const now = Date.now()
-      const user: ChatMessage = {
-        id: uid('m'),
-        conversationId,
-        role: 'user',
-        content: text,
-        createdAt: now,
-        status: 'done'
+        await db.messages.put(user)
+        const nextConv: Conversation = {
+          ...conv,
+          title: conv.title === '新对话' ? text.slice(0, 20) : conv.title,
+          updatedAt: now
+        }
+        await db.conversations.put(nextConv)
+
+        // 先把提问放上屏，再去读书 / 搜网页，慢也不耽误看到自己的消息
+        set({
+          messages: [...history, user, assistant],
+          currentId: conversationId,
+          conversations: sortConversations(
+            get().conversations.map((c) => (c.id === conversationId ? nextConv : c))
+          )
+        })
+
+        const [voice, cards, disabled] = await Promise.all([
+          readVoice(),
+          readCards(conv.cardIds),
+          readMemoryPrefs()
+        ])
+        let web: WebSnippet[] = []
+        let note: string | undefined
+        if (conv.webSearch) {
+          set({ searching: true, searchNote: null })
+          const found = await searchWeb(text)
+          web = found.snippets
+          note = found.note
+          set({ searching: false, searchNote: note ?? null })
+        } else {
+          set({ searchNote: null })
+        }
+
+        const memory = await readMemory(text, disabled)
+        const turns = buildContext(history, text, undefined, voice, buildAugmentBlock(cards, web), memory)
+        const offerKinds = (['preference', 'fact'] as const).filter((k) => !disabled.includes(k))
+        if (offerKinds.length > 0) turns[0].content += `\n${MEMORY_OFFER_HINT}`
+        const references = [...cards.map(cardReference), ...web.map(webReference)]
+        await generate(assistant.id, turns, { references, note }, [...offerKinds], voice.identity)
+        return 'ok'
+      } finally {
+        sending = false
       }
-      const assistant: ChatMessage = {
-        id: uid('m'),
-        conversationId,
-        role: 'assistant',
-        content: '',
-        createdAt: now + 1,
-        status: 'streaming'
-      }
-
-      await db.messages.put(user)
-      const nextConv: Conversation = {
-        ...conv,
-        title: conv.title === '新对话' ? text.slice(0, 20) : conv.title,
-        updatedAt: now
-      }
-      await db.conversations.put(nextConv)
-
-      // 先把提问放上屏，再去读书 / 搜网页，慢也不耽误看到自己的消息
-      set({
-        messages: [...history, user, assistant],
-        currentId: conversationId,
-        conversations: sortConversations(
-          get().conversations.map((c) => (c.id === conversationId ? nextConv : c))
-        )
-      })
-
-      const [voice, cards, disabled] = await Promise.all([
-        readVoice(),
-        readCards(conv.cardIds),
-        readMemoryPrefs()
-      ])
-      let web: WebSnippet[] = []
-      let note: string | undefined
-      if (conv.webSearch) {
-        set({ searching: true, searchNote: null })
-        const found = await searchWeb(text)
-        web = found.snippets
-        note = found.note
-        set({ searching: false, searchNote: note ?? null })
-      } else {
-        set({ searchNote: null })
-      }
-
-      const memory = await readMemory(text, disabled)
-      const turns = buildContext(history, text, undefined, voice, buildAugmentBlock(cards, web), memory)
-      const offerKinds = (['preference', 'fact'] as const).filter((k) => !disabled.includes(k))
-      if (offerKinds.length > 0) turns[0].content += `\n${MEMORY_OFFER_HINT}`
-      const references = [...cards.map(cardReference), ...web.map(webReference)]
-      await generate(assistant.id, turns, { references, note }, [...offerKinds], voice.identity)
-      return 'ok'
     },
 
     stopGenerating: async () => {
@@ -523,7 +562,7 @@ export const useChat = create<ChatState>((set, get) => {
           ...get().conversations.filter((c) => c.id !== conversation.id)
         ]),
         currentId: conversation.id,
-        messages: existing ? await loadMessages(conversation.id) : []
+        messages: existing ? withLive(conversation.id, await loadMessages(conversation.id)) : []
       })
       return conversation.id
     },
@@ -533,6 +572,7 @@ export const useChat = create<ChatState>((set, get) => {
       const oldId = typeof row?.value === 'string' ? row.value : ''
       if (oldId) {
         if (active?.conversationId === oldId) await get().stopGenerating()
+        dropLive(oldId)
         await db.transaction('rw', db.conversations, db.messages, async () => {
           await db.messages.where('conversationId').equals(oldId).delete()
           await db.conversations.delete(oldId)

@@ -1,9 +1,10 @@
 /** 单条消息：用户气泡纯文本，助手气泡走 Markdown；失败带重试 */
 import type { LlmErrorKind } from '@shared/contracts'
-import type { ChatMessage } from '@/db'
 import { RefreshCw } from 'lucide-react'
+import { memo } from 'react'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
+import type { ChatMessage } from '@/db'
 import ReferenceList from './ReferenceList'
 
 const ERROR_TEXT: Record<LlmErrorKind, string> = {
@@ -13,7 +14,7 @@ const ERROR_TEXT: Record<LlmErrorKind, string> = {
   error: '网络或额度出了问题，可以重试一次。'
 }
 
-function Rich({ text }: { text: string }) {
+const Rich = memo(function Rich({ text }: { text: string }) {
   return (
     <ReactMarkdown
       remarkPlugins={[remarkGfm]}
@@ -35,7 +36,7 @@ function Rich({ text }: { text: string }) {
       {text}
     </ReactMarkdown>
   )
-}
+})
 
 interface Props {
   message: ChatMessage
@@ -44,12 +45,8 @@ interface Props {
   onDismissMemory: (id: string) => void
 }
 
-export default function ChatMessageItem({
-  message,
-  onRetry,
-  onAcceptMemory,
-  onDismissMemory
-}: Props) {
+/** 按消息粒度 memo：流式 chunk 只重渲染正在变化的那一条 */
+function ChatMessageItem({ message, onRetry, onAcceptMemory, onDismissMemory }: Props) {
   if (message.role === 'user') {
     return (
       <div className="msg msg-user">
@@ -100,3 +97,5 @@ export default function ChatMessageItem({
     </div>
   )
 }
+
+export default memo(ChatMessageItem)

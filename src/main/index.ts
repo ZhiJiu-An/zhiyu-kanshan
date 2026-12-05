@@ -1,6 +1,6 @@
 import { existsSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { app, BrowserWindow, globalShortcut, Menu, session } from 'electron'
+import { app, globalShortcut, Menu, session } from 'electron'
 import { registerIpc } from './ipc'
 import { log } from './logger'
 import { createTray } from './tray'
@@ -97,8 +97,9 @@ if (!gotLock) {
       }, 2800)
     }
 
+    // macOS 点 Dock 图标：主窗可能只是隐藏着，唤回并聚焦而不是新建
     app.on('activate', () => {
-      if (BrowserWindow.getAllWindows().length === 0) createMainWindow()
+      focusMain()
     })
   })
 
