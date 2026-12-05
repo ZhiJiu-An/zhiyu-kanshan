@@ -130,7 +130,16 @@ export interface PetResizeResult {
 }
 
 /** 桌宠的七个状态，驱动 SVG 动画 */
-export type PetState = 'idle' | 'thinking' | 'sharing' | 'waiting' | 'eating' | 'growing' | 'sleeping'
+export type PetState =
+  | 'idle'
+  | 'thinking'
+  | 'sharing'
+  | 'waiting'
+  | 'eating'
+  | 'growing'
+  | 'sleeping'
+  | 'wave'
+  | 'yawn'
 
 /** 右键菜单发过来的动作 */
 export type PetCmd = 'discover' | 'search' | 'feed'

@@ -43,6 +43,9 @@ import { PET_STYLE } from './petStyle'
 
 /** 待办闹钟「稍后再说」的顺延时长 */
 const SNOOZE_MS = 5 * 60_000
+/** 连续无操作多久打哈欠 / 进入睡眠 */
+const YAWN_AFTER_MS = 30 * 60_000
+const SLEEP_AFTER_MS = 60 * 60_000
 
 export function PetApp({ staticPet = false }: { staticPet?: boolean } = {}) {
   const [pose, setPose] = useState<PetState>('idle')
@@ -104,9 +107,29 @@ export function PetApp({ staticPet = false }: { staticPet?: boolean } = {}) {
   const dragStarted = useRef(false)
   const dragOrigin = useRef<{ x: number; y: number } | null>(null)
   const stopDragRef = useRef<() => void>(() => {})
+  /** 最近一次鼠标操作时间，30 / 60 分钟无操作据此判断 */
+  const lastActiveAt = useRef(Date.now())
+  /** 本次无操作周期里是否已经打过哈欠 */
+  const lastYawnAt = useRef(0)
+  /** 点击叫醒时记下对应的静音截止时间，同一次静音不再把浮宠拉回睡眠 */
+  const wakeMuteAt = useRef<number | null>(null)
+  /** 上一轮轮询时是否处于静音期，用来捕捉到期瞬间 */
+  const wasMuted = useRef(false)
+  const poseRef = useRef<PetState>('idle')
+  poseRef.current = pose
+  const petCfgRef = useRef(petCfg)
+  petCfgRef.current = petCfg
 
   const mood: 'normal' | 'hungry' = energy && energy.satiety <= 2 ? 'hungry' : 'normal'
   const level = energy ? levelFromEarned(energy.earned).level : 1
+
+  /** 静音未到期且未被点击叫醒，或已连续 60 分钟无操作，就该处于睡眠 */
+  const shouldSleep = () => {
+    const now = Date.now()
+    const mutedUntil = petCfgRef.current.mutedUntil
+    if (mutedUntil !== null && now < mutedUntil && wakeMuteAt.current !== mutedUntil) return true
+    return now - lastActiveAt.current >= SLEEP_AFTER_MS
+  }
 
   const setStageSafe = (s: Stage) => {
     const prev = stageRef.current
@@ -151,7 +174,7 @@ export function PetApp({ staticPet = false }: { staticPet?: boolean } = {}) {
     setMicro('')
     setTodoItem(null)
     setStageSafe('idle')
-    setPose(celebratingRef.current ? 'growing' : 'idle')
+    setPose(celebratingRef.current ? 'growing' : shouldSleep() ? 'sleeping' : 'idle')
   }
 
   /** 小小的反应，不打断内容 */
@@ -413,29 +436,59 @@ export function PetApp({ staticPet = false }: { staticPet?: boolean } = {}) {
     return () => off()
   }, [])
 
-  /** 没人理它 8 分钟就打瞌睡，点一下就叫醒 */
+  /** 无操作计时：30 秒轮询比较 lastActiveAt，避免系统休眠后长定时器失真 */
   useEffect(() => {
-    let id = 0
-    const arm = () => {
-      window.clearTimeout(id)
-      id = window.setTimeout(() => {
-        if (stageRef.current === 'idle') setPose('sleeping')
-      }, 8 * 60_000)
+    const onDown = () => {
+      lastActiveAt.current = Date.now()
+      lastYawnAt.current = 0
     }
-    window.addEventListener('mousedown', arm)
-    arm()
+    window.addEventListener('mousedown', onDown)
+    const id = window.setInterval(() => {
+      // 展示气泡期间不打断，回到待机后的下一轮再判断
+      if (stageRef.current !== 'idle') return
+      const now = Date.now()
+      const mutedUntil = petCfgRef.current.mutedUntil
+      const muteActive = mutedUntil !== null && now < mutedUntil
+      const muted = muteActive && wakeMuteAt.current !== mutedUntil
+      const idleFor = now - lastActiveAt.current
+      // 静音刚到期：自动回到待机并重置计时，避免立刻又被 60 分钟规则拉回睡眠
+      if (wasMuted.current && !muteActive) {
+        wasMuted.current = false
+        lastActiveAt.current = now
+        lastYawnAt.current = 0
+        if (poseRef.current === 'sleeping') setPose('idle')
+        return
+      }
+      wasMuted.current = muteActive
+      if (muted || idleFor >= SLEEP_AFTER_MS) {
+        if (poseRef.current !== 'sleeping') setPose('sleeping')
+        return
+      }
+      // 静音到期或点击叫醒后回到待机
+      if (poseRef.current === 'sleeping') {
+        setPose('idle')
+        return
+      }
+      // 一个无操作周期只打一次哈欠
+      if (poseRef.current === 'idle' && idleFor >= YAWN_AFTER_MS && lastYawnAt.current < lastActiveAt.current) {
+        lastYawnAt.current = now
+        setPose('yawn')
+      }
+    }, 30_000)
     return () => {
-      window.removeEventListener('mousedown', arm)
-      window.clearTimeout(id)
+      window.removeEventListener('mousedown', onDown)
+      window.clearInterval(id)
     }
   }, [])
 
-  /** 浮宠右键「安静 30 分钟」：主进程已落盘 mutedUntil，这里只同步本地状态 */
+  /** 浮宠右键「安静 30 分钟」：主进程已落盘 mutedUntil，这里同步状态并立即入睡 */
   // biome-ignore lint/correctness/useExhaustiveDependencies: 订阅只需挂载一次，reset 每次渲染重建，放进依赖会重复订阅
   useEffect(() => {
     const off = window.api.onPetMute(() => {
+      wakeMuteAt.current = null
       setPetCfg((v) => ({ ...v, mutedUntil: Date.now() + 30 * 60_000 }))
       reset()
+      setPose('sleeping')
     })
     return () => off()
   }, [])
@@ -615,6 +668,7 @@ export function PetApp({ staticPet = false }: { staticPet?: boolean } = {}) {
   async function openDiscover() {
     if (busy) return
     setBusy(true)
+    setPose('thinking')
     try {
       const hot = await readHot()
       const picks: Pick[] = []
@@ -631,7 +685,8 @@ export function PetApp({ staticPet = false }: { staticPet?: boolean } = {}) {
       setListKind('discover')
       setItems(picks)
       setStageSafe('list')
-      setPose('sharing')
+      // 发现期间保持思考循环，收起列表才回待机
+      setPose('thinking')
       holdFor(90_000, 'list')
     } catch {
       say('内容没拿到，等会儿再试')
@@ -646,7 +701,7 @@ export function PetApp({ staticPet = false }: { staticPet?: boolean } = {}) {
     setScope('zhihu')
     setItems([])
     setStageSafe('search')
-    setPose('waiting')
+    setPose('thinking')
     later(() => inputRef.current?.focus(), 60)
   }
 
@@ -668,7 +723,7 @@ export function PetApp({ staticPet = false }: { staticPet?: boolean } = {}) {
         setListKind('search')
         setItems(picks.slice(0, 8))
         setStageSafe('list')
-        setPose('sharing')
+        setPose('thinking')
         holdFor(90_000, 'list')
         return
       }
@@ -683,7 +738,7 @@ export function PetApp({ staticPet = false }: { staticPet?: boolean } = {}) {
       setListKind('search')
       setItems(picks.slice(0, 8))
       setStageSafe('list')
-      setPose('sharing')
+      setPose('thinking')
       holdFor(90_000, 'list')
     } catch (e) {
       say(`搜索没成功：${String(e).slice(0, 40)}`)
@@ -712,7 +767,7 @@ export function PetApp({ staticPet = false }: { staticPet?: boolean } = {}) {
     setItem(null)
     setAnswer('')
     setStageSafe('list')
-    setPose('sharing')
+    setPose('thinking')
     holdFor(90_000, 'list')
   }
 
@@ -783,7 +838,6 @@ export function PetApp({ staticPet = false }: { staticPet?: boolean } = {}) {
         }
       }
 
-      setPose('eating')
       const web = p.sourceKind === 'web'
       const card = buildCard({
         title: p.title,
@@ -849,8 +903,9 @@ export function PetApp({ staticPet = false }: { staticPet?: boolean } = {}) {
       say(`还没攒够能量。每收下一张知识卡 +1 点，现在 ${energyLeft(r.energy)} 点`)
       return
     }
-    setPose('eating')
+    // 先出提示再切进食：say() 会把形象改成 sharing，必须放在后面覆盖
     say(`谢谢！饱食度 ${r.energy.satiety}/${SATIETY_MAX} · 还能喂 ${energyLeft(r.energy)} 次`, 4200)
+    setPose('eating')
   }
 
   // 菜单命令走 ref，避免闭包拿到旧的 state
@@ -906,9 +961,16 @@ export function PetApp({ staticPet = false }: { staticPet?: boolean } = {}) {
       reset()
       return
     }
+    // 睡眠时点击优先叫醒：回待机并重置 30 / 60 分钟计时
+    if (poseRef.current === 'sleeping') {
+      lastActiveAt.current = Date.now()
+      lastYawnAt.current = 0
+      wakeMuteAt.current = petCfgRef.current.mutedUntil
+      setPose('idle')
+      return
+    }
     // 问候气泡显示期间再点一次直接换下一句，其他气泡阶段不打断
     if (stageRef.current !== 'idle' && stageRef.current !== 'msg') return
-    setPose('growing')
     // 有预取好的个性化句子就优先用；没有则本地句子立即顶上，不等模型
     const personal = takeGreeting()
     if (personal) {
@@ -920,10 +982,14 @@ export function PetApp({ staticPet = false }: { staticPet?: boolean } = {}) {
       if (greeting.note) setLineNote(`—— ${greeting.note}`)
       void prefetchGreeting(greeting.text)
     }
-    later(() => {
-      setPose((p) => (p === 'growing' ? 'idle' : p))
-    }, 1200)
+    // say() 会把形象切到 sharing，这里放在最后覆盖成挥手，播完由 PetAvatar 通知回 idle
+    setPose('wave')
   }
+
+  /** 一次性动画（挥手 / 打哈欠）播完回待机 */
+  const onAvatarStateDone = useCallback((s: PetState) => {
+    setPose((p) => (p === s ? 'idle' : p))
+  }, [])
 
   const restoreSize = () => {
     void window.api
@@ -974,7 +1040,8 @@ export function PetApp({ staticPet = false }: { staticPet?: boolean } = {}) {
     setMenu(false)
     clearTimers()
     setStageSafe('chat')
-    setPose('idle')
+    // 进入闲聊先挥一次手，播完由 PetAvatar 通知回到待机
+    setPose('wave')
   }
 
   /** 收起聊天：回到进入前的阶段，窗口随之缩回 */
@@ -992,10 +1059,13 @@ export function PetApp({ staticPet = false }: { staticPet?: boolean } = {}) {
 
   const menuQuiet = () => {
     const until = Date.now() + 30 * 60_000
+    wakeMuteAt.current = null
     setPetCfg((v) => ({ ...v, mutedUntil: until }))
     void window.api.setConfig({ pet: { mutedUntil: until } }).catch(() => {})
     setMenu(false)
-    say('好，我安静 30 分钟')
+    reset()
+    // 静音立即入睡；到期由 30 秒轮询唤醒
+    setPose('sleeping')
   }
 
   /** 菜单只负责展示，动作统一在这里注入，便于集中处理关菜单与窗口尺寸 */
@@ -1302,6 +1372,7 @@ export function PetApp({ staticPet = false }: { staticPet?: boolean } = {}) {
           label="看山"
           onClick={onPetClick}
           animated={!staticPet}
+          onStateDone={onAvatarStateDone}
         />
         {petCfg.reduced && celebrating && <span className="pet-lv">Lv.{level}</span>}
       </div>

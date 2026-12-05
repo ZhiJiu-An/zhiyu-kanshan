@@ -119,7 +119,9 @@ export const petStateLabel: Record<PetState, string> = {
   waiting: '等你',
   eating: '进食',
   growing: '开心',
-  sleeping: '打盹'
+  sleeping: '打盹',
+  wave: '招手',
+  yawn: '犯困'
 }
 
 export const petTabs = ['衣橱', '性格', '共同记忆'] as const

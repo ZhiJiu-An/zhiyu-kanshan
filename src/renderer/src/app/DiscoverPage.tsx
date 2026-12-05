@@ -166,11 +166,6 @@ export default function DiscoverPage({
       await addCard(card)
       notifyRef.current('已保存知识卡，看山正在归类…')
       try {
-        await window.api.setPetState('eating')
-      } catch {
-        /* 桌宠窗口不在线时忽略 */
-      }
-      try {
         const r = await window.api.classify(input.title, input.summary || input.answer)
         await settleCard(card.id, r)
         // 与 settleCard 的落库规则保持一致：置信度不足一律进收件箱

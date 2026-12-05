@@ -103,6 +103,8 @@ export default function DetailDrawer({
 
   if (!item) return null
   const busy = ask.phase === 'seeking' || ask.phase === 'streaming'
+  // 直答完成（或已存过 / 允许空存）才出现保存按钮，避免用户点到一个没反应的按钮
+  const canSave = saved || allowEmptySave || (ask.phase === 'done' && !!ask.answer.trim())
 
   return (
     <div
@@ -173,15 +175,21 @@ export default function DetailDrawer({
         )}
 
         <div className="drawer-footer">
-          <button
-            className="button"
-            onClick={saved && onOpenSaved ? onOpenSaved : onSave}
-            disabled={busy || (saved ? !onOpenSaved : !allowEmptySave && !ask.answer.trim())}
-          >
-            <Sparkles size={15} />
-            {saved ? (onOpenSaved ? '已生成知识卡 · 查看' : '已存成知识卡') : '学到了，存成知识卡'}
-          </button>
-          <span className="fine-print">{saveHint}</span>
+          {canSave ? (
+            <>
+              <button
+                className="button"
+                onClick={saved && onOpenSaved ? onOpenSaved : onSave}
+                disabled={busy || (saved ? !onOpenSaved : false)}
+              >
+                <Sparkles size={15} />
+                {saved ? (onOpenSaved ? '已生成知识卡 · 查看' : '已存成知识卡') : '学到了，存成知识卡'}
+              </button>
+              <span className="fine-print">{saveHint}</span>
+            </>
+          ) : (
+            <span className="fine-print">先点「让看山讲讲」，等回答出来后再存成知识卡。</span>
+          )}
         </div>
       </aside>
     </div>

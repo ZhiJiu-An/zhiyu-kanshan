@@ -9,9 +9,30 @@ type Props = {
   size?: number
   label?: string
   onClick?: () => void
-  /** 是否允许皮肤 0 的待机呼吸视频；主窗口里放大展示时关掉，避免视频放大发虚 */
+  /** 是否允许皮肤 0 的状态视频；主窗口里放大展示时关掉，避免视频放大发虚 */
   animated?: boolean
+  /** 一次性状态（wave / yawn）播完后通知外部回到 idle */
+  onStateDone?: (state: PetState) => void
 }
+
+/** 状态 → 视频源；sharing / waiting / growing 继续用待机视频加叠加图标 */
+const VIDEO_SRC: Record<PetState, string> = {
+  idle: './pets/0-idle.webm',
+  thinking: './pets/0-think.webm',
+  eating: './pets/0-eat.webm',
+  sleeping: './pets/0-sleep.webm',
+  wave: './pets/0-wave.webm',
+  yawn: './pets/0-yawn.webm',
+  sharing: './pets/0-idle.webm',
+  waiting: './pets/0-idle.webm',
+  growing: './pets/0-idle.webm'
+}
+
+/** 只播一次的状态 */
+const ONE_SHOT: ReadonlySet<PetState> = new Set(['wave', 'yawn'])
+
+/** 有专属视频、不需要叠加图标的状态 */
+const OWN_VIDEO: ReadonlySet<PetState> = new Set(['thinking', 'eating', 'sleeping'])
 
 const OVERLAY: Partial<Record<PetState, string>> = {
   thinking: 'thinking',
@@ -48,18 +69,27 @@ html.reduce-motion .pa-eating,
 html.reduce-motion .pa-happy{animation:none !important}
 `
 
-export function PetAvatar({ skin, state = 'idle', size, label = '看山', onClick, animated = true }: Props) {
-  const overlay = OVERLAY[state]
+export function PetAvatar({
+  skin,
+  state = 'idle',
+  size,
+  label = '看山',
+  onClick,
+  animated = true,
+  onStateDone
+}: Props) {
   const safeSkin = Number.isFinite(skin) ? Math.max(0, Math.min(7, Math.floor(skin))) : 0
+  const videoSrc = VIDEO_SRC[state]
+  const oneShot = ONE_SHOT.has(state)
   // 减少动效由根节点 class 控制，监听变化以便实时停掉视频解码
   const [reduced, setReduced] = useState(
     () => typeof document !== 'undefined' && document.documentElement.classList.contains('reduce-motion')
   )
-  const [videoFailed, setVideoFailed] = useState(false)
-  // 视频透明通道状态：pending 探测中 / ok 正常 / lost 浏览器不支持 VP9 alpha
-  const [alpha, setAlpha] = useState<'pending' | 'ok' | 'lost'>('pending')
-  // 动图 webp 兜底是否加载失败
-  const [stillAnimFailed, setStillAnimFailed] = useState(false)
+  // 失败与透明通道探测都按视频源记录，切换状态时自然重新探测，一个源失败不影响其他状态
+  const [failedSrc, setFailedSrc] = useState<string | null>(null)
+  const [alphaSrc, setAlphaSrc] = useState<string | null>(null)
+  const [alphaValue, setAlphaValue] = useState<'pending' | 'ok' | 'lost'>('pending')
+  const [stillAnimFailedSrc, setStillAnimFailedSrc] = useState<string | null>(null)
   const videoRef = useRef<HTMLVideoElement | null>(null)
 
   useEffect(() => {
@@ -71,11 +101,50 @@ export function PetAvatar({ skin, state = 'idle', size, label = '看山', onClic
     return () => observer.disconnect()
   }, [])
 
-  // 只有皮肤 0 的待机允许呼吸动画；其他皮肤与状态继续用静态立绘
-  const allowAnim = animated && state === 'idle' && safeSkin === 0 && !reduced
+  const videoFailed = failedSrc === videoSrc
+  const alpha = alphaSrc === videoSrc ? alphaValue : 'pending'
+  const stillAnimFailed = stillAnimFailedSrc === videoSrc
+
+  // 只有皮肤 0 播放状态视频；其他皮肤与「减少动效」继续用静态立绘 + 叠加
+  const allowAnim = animated && safeSkin === 0 && !reduced
   const showVideo = allowAnim && !videoFailed && alpha !== 'lost'
-  // 视频不可用（不支持透明通道或解码失败）时改用同款透明动图，保证仍有动画且没有黑底
-  const useStillAnim = allowAnim && (videoFailed || alpha === 'lost') && !stillAnimFailed
+  // 待机类状态在视频不可用时改用同款透明动图，其余状态回退静态立绘 + 叠加图标
+  const useStillAnim =
+    allowAnim && !showVideo && videoSrc === VIDEO_SRC.idle && !stillAnimFailed
+  // 有专属视频的状态由视频表达，不再叠加图标
+  const overlay = showVideo && OWN_VIDEO.has(state) ? undefined : OVERLAY[state]
+
+  // 一次性动画：ended 或 1.2 倍时长兜底后通知外部回 idle；视频不可用时立即回退，避免卡住
+  useEffect(() => {
+    if (!oneShot) return
+    // 非皮肤 0、关闭动效或减少动效时没有视频可播，直接回待机，避免卡在一次性状态
+    if (!allowAnim) {
+      onStateDone?.(state)
+      return
+    }
+    if (!showVideo) {
+      if (videoFailed || alpha === 'lost') onStateDone?.(state)
+      return
+    }
+    const video = videoRef.current
+    if (!video) return
+    let timer = 0
+    // 重复通知无副作用：外部只在仍处于该一次性状态时才切回 idle
+    const done = () => onStateDone?.(state)
+    const arm = () => {
+      window.clearTimeout(timer)
+      const seconds = Number.isFinite(video.duration) && video.duration > 0 ? video.duration : 4
+      timer = window.setTimeout(done, seconds * 1200)
+    }
+    if (video.readyState >= 1) arm()
+    video.addEventListener('loadedmetadata', arm)
+    video.addEventListener('ended', done)
+    return () => {
+      window.clearTimeout(timer)
+      video.removeEventListener('loadedmetadata', arm)
+      video.removeEventListener('ended', done)
+    }
+  }, [oneShot, allowAnim, showVideo, videoFailed, alpha, onStateDone, state])
 
   // 视频解码出首帧后抽一帧到画布，读左上角像素的透明度：
   // 透明说明 alpha 正常；不透明说明浏览器丢掉了透明通道，改用动图兜底
@@ -94,10 +163,12 @@ export function PetAvatar({ skin, state = 'idle', size, label = '看山', onClic
         if (!ctx) return
         ctx.drawImage(video, 0, 0)
         const corner = ctx.getImageData(0, 0, 2, 2).data
-        setAlpha(corner[3] > 16 ? 'lost' : 'ok')
+        setAlphaSrc(videoSrc)
+        setAlphaValue(corner[3] > 16 ? 'lost' : 'ok')
       } catch {
         // 读不到像素（例如 file:// 协议下画布被污染）时按支持透明通道处理
-        setAlpha('ok')
+        setAlphaSrc(videoSrc)
+        setAlphaValue('ok')
       }
     }
     if (video.readyState >= 2) probe()
@@ -106,23 +177,24 @@ export function PetAvatar({ skin, state = 'idle', size, label = '看山', onClic
       cancelled = true
       video.removeEventListener('loadeddata', probe)
     }
-  }, [showVideo, alpha])
+  }, [showVideo, alpha, videoSrc])
 
   const content = (
     <>
       {showVideo && (
         <span className="pa-video" aria-hidden="true">
           <video
+            key={videoSrc}
             ref={videoRef}
             className="pa-img"
-            src="./pets/0-idle.webm"
+            src={videoSrc}
             autoPlay
             muted
-            loop
+            loop={!oneShot}
             playsInline
             preload="auto"
             style={{ opacity: alpha === 'ok' ? 1 : 0 }}
-            onError={() => setVideoFailed(true)}
+            onError={() => setFailedSrc(videoSrc)}
           />
         </span>
       )}
@@ -133,7 +205,7 @@ export function PetAvatar({ skin, state = 'idle', size, label = '看山', onClic
         draggable={false}
         style={showVideo && alpha === 'ok' ? { opacity: 0 } : undefined}
         onError={() => {
-          if (useStillAnim) setStillAnimFailed(true)
+          if (useStillAnim) setStillAnimFailedSrc(videoSrc)
         }}
       />
       {overlay === 'thinking' && (
