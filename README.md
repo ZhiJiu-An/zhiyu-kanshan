@@ -18,7 +18,7 @@
 | -------------------- | ----------------------------------------------------------- |
 | 在线体验（免登录）            | <https://kanshan-360573-7-1551721771.sh.run.tcloudbase.com> |
 | 桌面版（macOS / Windows） | [GitHub Releases](https://github.com/ZhiJiu-An/zhiyu-kanshan/releases) |
-| 测试版本                 | 见下方「测试版本下载」                                                 |
+| 测试版本                 | 见下方「下载」                                                       |
 
 ## 60 秒体验路径
 
@@ -29,7 +29,9 @@
 3. **学到了**：存成知识卡，DeepSeek 自动归入 8 个知识库之一，看山获得口粮、成长 +1；
 4. **知识人格**：选 3 个话题，看山用知乎搜索各读 3 篇并归类，约 3 秒算出 MBTI 风格知识人格，此后用这种口吻说话（不是心理测评，不影响回答内容与来源）。
 
-## 测试版本下载
+## 下载
+
+### 测试版（预置密钥）
 
 供评审体验的 test 安装包，预置了演示用的模型与知乎密钥及示例数据；赛后删除密钥，安装包同时下架。
 
@@ -37,6 +39,13 @@
 - Windows（x64，NSIS）：`kanshan-zhiyu-test-Setup-0.1.0.exe`，从同一 Release 下载
 
 安装包未做代码签名：macOS 首次打开需右键「打开」，Windows 可能提示 SmartScreen，选择「仍要运行」即可。
+
+### 正式版（不含密钥）
+
+- macOS（Apple Silicon / arm64，DMG）：`kanshan-zhiyu-0.1.0-arm64.dmg`
+- Windows（x64，NSIS）：`kanshan-zhiyu-Setup-0.1.0.exe`
+
+正式版不含任何 API Key 与示例数据，首次启动需在设置页填写自己的模型与知乎密钥，均从 [v0.1.0 Release](https://github.com/ZhiJiu-An/zhiyu-kanshan/releases/tag/v0.1.0) 下载。
 
 ## 功能
 
