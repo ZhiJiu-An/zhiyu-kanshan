@@ -17,7 +17,7 @@
 | 方式                   | 链接                                                          |
 | -------------------- | ----------------------------------------------------------- |
 | 在线体验（免登录）            | <https://kanshan-360573-7-1551721771.sh.run.tcloudbase.com> |
-| 桌面版（macOS / Windows） | 新版安装包制作中，稍后更新到 Releases                                     |
+| 桌面版（macOS / Windows） | [GitHub Releases](https://github.com/ZhiJiu-An/zhiyu-kanshan/releases) |
 | 测试版本                 | 见下方「测试版本下载」                                                 |
 
 ## 60 秒体验路径
@@ -33,8 +33,10 @@
 
 供评审体验的 test 安装包，预置了演示用的模型与知乎密钥及示例数据；赛后删除密钥，安装包同时下架。
 
-- macOS（Apple Silicon / arm64，DMG）：待上传
-- Windows（x64，NSIS）：待上传
+- macOS（Apple Silicon / arm64，DMG）：`看山知隅-test-0.1.0-arm64.dmg`，从 [v0.1.0 Release](https://github.com/ZhiJiu-An/zhiyu-kanshan/releases/tag/v0.1.0) 下载
+- Windows（x64，NSIS）：`看山知隅-test-Setup-0.1.0.exe`，从同一 Release 下载
+
+安装包未做代码签名：macOS 首次打开需右键「打开」，Windows 可能提示 SmartScreen，选择「仍要运行」即可。
 
 ## 功能
 
