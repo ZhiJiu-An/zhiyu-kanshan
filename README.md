@@ -178,10 +178,10 @@ npm test
 
 | 贡献者                                         | 贡献                            |
 | ------------------------------------------- | ----------------------------- |
-| [ZhiJiu-An](https://github.com/ZhiJiu-An)   | 全栈开发：Electron 桌面端、知乎与 LLM 接入。 |
-| [MomoHan527](https://github.com/MomoHan527) | UI设计和人员调动                     |
-| [Coffee-zkf](https://github.com/Coffee-zkf) | 桌宠动态                          |
-| [Yinanguage](https://github.com/Yinanguage) | 计划书与在线体验链接                    |
+| [ZhiJiu-An](https://github.com/ZhiJiu-An)   | 核心开发 |
+| [MomoHan527](https://github.com/MomoHan527) | 前端UI和桌宠形象设计                     |
+| [Coffee-zkf](https://github.com/Coffee-zkf) | 桌宠动态设计                          |
+| [Yinanguage](https://github.com/Yinanguage) | 线上部署                   |
 | [sawshard](https://github.com/sawshard)     | 项目提案                          |
 
  **注意**：排名不分先后。
