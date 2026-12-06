@@ -1,15 +1,48 @@
-# 看山知隅（Kanshan Zhiyu）
+# 看山·知隅（Kanshan Zhiyu）
 
-桌面 AI 知识宠物 —— 看了就懂，懂了就留下。
+> 知乎黑客松 S3「湾区共创季」· 赛道 2「数字伙伴」参赛作品
 
-看山知隅是一款 Electron 桌面应用：把知乎上的内容收藏、提问、沉淀成知识卡，并让桌宠「看山」陪你一起积累。今日工作台与阅读足迹全部基于本地真实记录，不依赖演示统计。
+**一只替你逛知乎的刘看山桌宠**：它把热榜和你关心的话题变成一张**有来源的知识卡**递给你，你点「学到了」它才长大；你学什么，它就长成什么「知识人格」。
+
+| 递卡片 + 直答讲解                      | 学到了 → 归类与成长                        | 知识人格                               |
+| ------------------------------- | ---------------------------------- | ---------------------------------- |
+| ![](assets/screens/02-card.jpg) | ![](assets/screens/04-learned.jpg) | ![](assets/screens/06-persona.jpg) |
+
+| 发现与问答                                 | 和看山聊天                          |
+| ------------------------------------- | ------------------------------ |
+| ![](assets/screens/01find_answer.png) | ![](assets/screens/02chat.png) |
+
+## 立即体验
+
+| 方式                   | 链接                                                          |
+| -------------------- | ----------------------------------------------------------- |
+| 在线体验（免登录）            | <https://kanshan-360573-7-1551721771.sh.run.tcloudbase.com> |
+| 桌面版（macOS / Windows） | 新版安装包制作中，稍后更新到 Releases                                     |
+| 测试版本                 | 见下方「测试版本下载」                                                 |
+
+## 60 秒体验路径
+
+打开在线链接会自动弹出「60 秒体验看山」（顶栏可重播），全程使用知乎开放平台实时数据：
+
+1. **递卡片**：看山从今天的知乎热榜（30 条）挑一条带给你；
+2. **讲解**：知乎直答流式输出「三句话说清楚」，附知乎原文；
+3. **学到了**：存成知识卡，DeepSeek 自动归入 8 个知识库之一，看山获得口粮、成长 +1；
+4. **知识人格**：选 3 个话题，看山用知乎搜索各读 3 篇并归类，约 3 秒算出 MBTI 风格知识人格，此后用这种口吻说话（不是心理测评，不影响回答内容与来源）。
+
+## 测试版本下载
+
+供评审体验的 test 安装包，预置了演示用的模型与知乎密钥及示例数据；赛后删除密钥，安装包同时下架。
+
+- macOS（Apple Silicon / arm64，DMG）：待上传
+- Windows（x64，NSIS）：待上传
 
 ## 功能
 
 - **今日工作台**：真实打卡、周历、今日小目标、连续阅读天数
-- **发现与问答**：热榜、知乎搜索、知乎直答（追问自动带上一轮问答）、一键沉淀知识卡
-- **我的知识**：收藏文章按知识库分类筛选；知乎收藏优先使用知乎账号的收藏夹分类（收藏夹不可用时回退自动归类），详情与直答
-- **看山伙伴**：桌面宠物（支持多屏移动与置顶）、皮肤、喂食、共同记忆与知识人格（分页查看）
+- **发现与问答**：实时热榜、知乎搜索、全网搜索、知乎直答（多轮追问携带上下文），一键沉淀知识卡
+- **我的知识**：知识卡按知识库归档，收藏文章优先使用知乎收藏夹分类（不可用时回退自动归类），详情与直答
+- **看山伙伴**：桌面宠物（多屏移动与置顶）、皮肤、喂食、共同记忆与知识人格（分页查看）
+- **和看山聊天**：带长期记忆，记忆分类可见、可删、可关
 - **阅读足迹**：按真实到访与阅读记录生成日历和统计
 - **其他**：全局搜索、演示模式、本地设置
 
@@ -52,34 +85,34 @@ npm run dev:ui     # 仅启动浏览器预览（Vite）
 
 项目根目录 `.env` 是密钥的**只读覆盖**（已 gitignore，模板见 `.env.example`），应用启动时自动加载、从不改写；设置页手动输入的密钥会用系统钥匙串（macOS Keychain / Windows DPAPI，经 Electron `safeStorage`）加密后存进 `config.json` 的 `secrets` 字段，明文不落盘。
 
-| 配置 | 方式 |
-| --- | --- |
-| 知乎开放平台 Access Secret | `.env` 的 `ZHIHU_ACCESS_SECRET`，或设置页输入（加密存储） |
-| 模型服务 | `.env` 的 `LLM_PROVIDER`（`deepseek` / `dashscope` / `openai` / `ollama` / `custom`），也可在设置页选择 |
-| 模型端点与名称 | `.env` 的 `LLM_BASE_URL`、`LLM_MODEL`，留空使用该 provider 默认值或设置页保存的端点 |
-| 模型 Key | 设置页输入（加密存储）；`.env` 的 `LLM_API_KEY` / `DEEPSEEK_API_KEY` 等可覆盖 |
-| 自定义模型 Key | 设置页保存时按模型 id 加密存储；`.env` 的 `LLM_KEY_<ID>` 可覆盖 |
-| 演示模式 | 设置页开启，接口不可用时使用 `data/fixtures` 快照 |
+| 配置                   | 方式                                                                                          |
+| -------------------- | ------------------------------------------------------------------------------------------- |
+| 知乎开放平台 Access Secret | `.env` 的 `ZHIHU_ACCESS_SECRET`，或设置页输入（加密存储）                                                 |
+| 模型服务                 | `.env` 的 `LLM_PROVIDER`（`deepseek` / `dashscope` / `openai` / `ollama` / `custom`），也可在设置页选择 |
+| 模型端点与名称              | `.env` 的 `LLM_BASE_URL`、`LLM_MODEL`，留空使用该 provider 默认值或设置页保存的端点                             |
+| 模型 Key               | 设置页输入（加密存储）；`.env` 的 `LLM_API_KEY` / `DEEPSEEK_API_KEY` 等可覆盖                                |
+| 自定义模型 Key            | 设置页保存时按模型 id 加密存储；`.env` 的 `LLM_KEY_<ID>` 可覆盖                                               |
+| 演示模式                 | 设置页开启，接口不可用时使用 `data/fixtures` 快照                                                           |
 
 读取优先级：`.env` / 环境变量 > 本次会话内存 > 钥匙串加密存储。所有明文只在主进程 `src/main/secrets.ts` 中出现，渲染层拿不到 Key。
 
 ## 常用脚本
 
-| 命令 | 说明 |
-| --- | --- |
-| `npm run dev` | 开发模式启动桌面应用 |
-| `npm run build` | 构建主进程与渲染层产物到 `out/` |
-| `npm run typecheck` | 主进程与渲染层 TypeScript 检查 |
-| `npm run lint` / `lint:fix` | Biome 代码检查 / 自动修复 |
-| `npm run format` | Biome 格式化 |
-| `npm test` | Vitest 单元测试 |
-| `npm run test:e2e` | 构建后跑 Electron 冒烟测试（Playwright，覆盖主窗口、页面切换、桌宠窗口） |
-| `npm run check` | typecheck + lint + test，提交前跑这一条 |
-| `npm run verify:persona` | 知识人格端到端校验 |
-| `npm run dev:ui` / `build:ui` | 仅渲染层的浏览器预览 / 构建 |
-| `npm run pack:mac` / `pack:win` | 打包 macOS / Windows 安装包（前置资源见下） |
-| `npm run checksums` | 为 `release/` 下的安装包生成 `SHA256SUMS.txt` |
-| `npm run setup:cli` | 按当前平台下载并校验知乎 CLI 到 `tools/zhihu-cli/current/` |
+| 命令                              | 说明                                             |
+| ------------------------------- | ---------------------------------------------- |
+| `npm run dev`                   | 开发模式启动桌面应用                                     |
+| `npm run build`                 | 构建主进程与渲染层产物到 `out/`                            |
+| `npm run typecheck`             | 主进程与渲染层 TypeScript 检查                          |
+| `npm run lint` / `lint:fix`     | Biome 代码检查 / 自动修复                              |
+| `npm run format`                | Biome 格式化                                      |
+| `npm test`                      | Vitest 单元测试                                    |
+| `npm run test:e2e`              | 构建后跑 Electron 冒烟测试（Playwright，覆盖主窗口、页面切换、桌宠窗口） |
+| `npm run check`                 | typecheck + lint + test，提交前跑这一条                |
+| `npm run verify:persona`        | 知识人格端到端校验                                      |
+| `npm run dev:ui` / `build:ui`   | 仅渲染层的浏览器预览 / 构建                                |
+| `npm run pack:mac` / `pack:win` | 打包 macOS / Windows 安装包（前置资源见下）                 |
+| `npm run checksums`             | 为 `release/` 下的安装包生成 `SHA256SUMS.txt`          |
+| `npm run setup:cli`             | 按当前平台下载并校验知乎 CLI 到 `tools/zhihu-cli/current/`  |
 
 CI 配置在 `.github/workflows/ci.yml`，push 与 PR 时自动跑 `npm ci → typecheck → lint → test → build`。端到端测试需要图形环境，未纳入 CI，本地改动桌宠或主窗口时手动跑 `npm run test:e2e`。
 
@@ -107,11 +140,11 @@ npm run checksums  # 生成 release/SHA256SUMS.txt，随安装包一起分发
 
 默认打出的包未签名：macOS 会被 Gatekeeper 拦下（右键「打开」可放行），Windows 会被 SmartScreen 提示。具备证书时用环境变量开启，无需改配置文件：
 
-| 平台 | 环境变量 |
-| --- | --- |
-| macOS 签名 | `CSC_LINK`（.p12 路径或 base64）、`CSC_KEY_PASSWORD` |
-| macOS 公证 | `APPLE_ID`、`APPLE_APP_SPECIFIC_PASSWORD`、`APPLE_TEAM_ID` |
-| Windows 签名 | `CSC_LINK`（.pfx 路径或 base64）、`CSC_KEY_PASSWORD` |
+| 平台         | 环境变量                                                     |
+| ---------- | -------------------------------------------------------- |
+| macOS 签名   | `CSC_LINK`（.p12 路径或 base64）、`CSC_KEY_PASSWORD`           |
+| macOS 公证   | `APPLE_ID`、`APPLE_APP_SPECIFIC_PASSWORD`、`APPLE_TEAM_ID` |
+| Windows 签名 | `CSC_LINK`（.pfx 路径或 base64）、`CSC_KEY_PASSWORD`           |
 
 macOS 已启用 `hardenedRuntime` 并通过 `build/entitlements.mac.plist` 放行 Electron 的 JIT 与子进程；三项公证凭据齐全时 electron-builder 会自动公证。
 
@@ -123,13 +156,29 @@ macOS 已启用 `hardenedRuntime` 并通过 `build/entitlements.mac.plist` 放�
 - `.zhihu-secret`、`config.json` 等本地密钥
 - `out/`、`release/`、`node_modules/`、各类缓存与工具生成物
 
-## 测试
+## 本地测试
 
 ```bash
 npm run typecheck
 npm test
 ```
 
+## 贡献榜
+
+| 贡献者                                         | 贡献                            |
+| ------------------------------------------- | ----------------------------- |
+| [ZhiJiu-An](https://github.com/ZhiJiu-An)   | 全栈开发：Electron 桌面端、知乎与 LLM 接入。 |
+| [MomoHan527](https://github.com/MomoHan527) | UI设计和人员调动                     |
+| [Coffee-zkf](https://github.com/Coffee-zkf) | 桌宠动态                          |
+| [Yinanguage](https://github.com/Yinanguage) | 计划书与在线体验链接                    |
+| [sawshard](https://github.com/sawshard)     | 项目提案                          |
+
+ **注意**：排名不分先后。
+
 ## 许可
 
-MIT，见 `package.json`。
+MIT，见 [LICENSE](LICENSE)。
+
+## 素材声明
+
+桌宠形象、图标等视觉素材为团队成员基于知乎「刘看山」形象的二创作品，版权归知乎及二创作者所有，不在本仓库 MIT 许可范围内，仅用于本次参赛作品展示。

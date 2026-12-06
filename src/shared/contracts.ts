@@ -62,6 +62,8 @@ export const ipc = {
   configChanged: 'config:changed',
   // 系统
   openExternal: 'shell:open',
+  /** test 包内置的种子备份（正式包/开发环境不存在时返回 null） */
+  seedBackup: 'seed:read',
   /** 渲染层上报未捕获异常，主进程写入日志 */
   rendererError: 'log:renderer-error'
 } as const

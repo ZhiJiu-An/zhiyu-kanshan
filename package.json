@@ -19,6 +19,8 @@
     "verify:persona": "node scripts/e2e-persona.mjs",
     "pack:mac": "npm run build && electron-builder --mac",
     "pack:win": "npm run build && electron-builder --win",
+    "pack:test:mac": "node scripts/check-test-assets.mjs && npm run build && electron-builder --config electron-builder.test.yml --mac --arm64 --publish never",
+    "pack:test:win": "node scripts/check-test-assets.mjs && npm run build && electron-builder --config electron-builder.test.yml --win --x64 --publish never",
     "checksums": "node scripts/checksums.mjs",
     "setup:cli": "node scripts/fetch-zhihu-cli.mjs",
     "dev:ui": "vite --config vite.config.ui.ts",

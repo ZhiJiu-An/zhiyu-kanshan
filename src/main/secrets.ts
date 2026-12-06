@@ -14,7 +14,9 @@ import { loadEnvFile } from './env'
 const ENV_CANDIDATES = [
   resolve(process.cwd(), '.env'),
   resolve(join(dirname(app.getPath('exe')), '.env')),
-  resolve(join(app.getPath('userData'), '.env'))
+  resolve(join(app.getPath('userData'), '.env')),
+  // 打包版：随 extraResources 一起放进 Resources 的默认 .env
+  resolve(join(process.resourcesPath, '.env'))
 ]
 
 for (const file of ENV_CANDIDATES) loadEnvFile(file)

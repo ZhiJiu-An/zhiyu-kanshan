@@ -1,3 +1,5 @@
+import { readFile } from 'node:fs/promises'
+import { join } from 'node:path'
 import { ipc } from '@shared/contracts'
 import { isPetSizeMode } from '@shared/petLayout'
 import { topicOf } from '@shared/topics'
@@ -293,6 +295,16 @@ export function registerIpc(): void {
     const ok = await openExternalSafe(url)
     if (!ok) throw new Error('只允许打开 http(s) 链接')
     return true
+  })
+
+  /** test 包内置的种子备份：开发环境与正式包没有该文件，返回 null 即可 */
+  ipcMain.handle(ipc.seedBackup, async () => {
+    try {
+      const file = join(process.resourcesPath, 'seed', 'kanshan-backup.json')
+      return JSON.parse(await readFile(file, 'utf8')) as unknown
+    } catch {
+      return null
+    }
   })
 
   ipcMain.handle('config:get', () => {

@@ -1,0 +1,47 @@
+# test 安装包：独立身份 + 预置密钥与示例数据。
+#
+# electron-builder 的配置合并是 deepAssign，数组字段会被整体替换而不是追加，
+# 所以 mac / win 的 extraResources 必须重复列全正式配置里的条目，再追加
+# `.env` 与 `seed/`，不能指望继承的数组自动拼接。
+extends: ./electron-builder.yml
+
+appId: com.kanshan.zhiyu.test
+productName: 看山知隅_t
+# 让 Electron 的 app.getName() 与 userData 目录一并改为「看山知隅_t」，
+# 与正式包隔离，避免单实例锁互相拉起。
+extraMetadata:
+  productName: 看山知隅_t
+
+mac:
+  artifactName: 看山知隅-test-${version}-${arch}.${ext}
+  extraResources:
+    - from: data/fixtures
+      to: fixtures
+      filter: ["**/*"]
+    - from: resources/icon.png
+      to: icon.png
+    - from: tools/zhihu-cli/current
+      to: zhihu-cli/current
+      filter: ["zhihu-cli"]
+    # test 包专用：构建机本地密钥，运行时从 process.resourcesPath/.env 读取
+    - from: .env
+      to: .env
+    # test 包专用：首次启动自动导入的种子备份
+    - from: data/test-seed/kanshan-backup.json
+      to: seed/kanshan-backup.json
+
+win:
+  artifactName: 看山知隅-test-Setup-${version}.${ext}
+  extraResources:
+    - from: data/fixtures
+      to: fixtures
+      filter: ["**/*"]
+    - from: resources/icon.png
+      to: icon.png
+    - from: tools/zhihu-cli/current
+      to: zhihu-cli/current
+      filter: ["zhihu-cli.exe"]
+    - from: .env
+      to: .env
+    - from: data/test-seed/kanshan-backup.json
+      to: seed/kanshan-backup.json

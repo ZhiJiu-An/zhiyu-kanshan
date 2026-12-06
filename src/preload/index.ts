@@ -151,6 +151,9 @@ const api = {
 
   openExternal: (url: string) => ipcRenderer.invoke(ipc.openExternal, url),
 
+  /** test 包内置的种子备份；正式包/开发环境没有时返回 null */
+  readSeedBackup: (): Promise<unknown> => ipcRenderer.invoke(ipc.seedBackup),
+
   getConfig: () => ipcRenderer.invoke('config:get'),
   setConfig: (patch: {
     demoMode?: boolean

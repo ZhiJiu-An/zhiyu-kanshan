@@ -17,6 +17,7 @@ import { migrateLegacyKnowledge } from '@/lib/migrate'
 import { upsertIdentityMemory } from '@/lib/memories'
 import { feedOnce } from '@/lib/petEnergy'
 import { LEVEL_SIZE, loadPetSnapshot, type PetSnapshot } from '@/lib/petSnapshot'
+import { applySeedBackup } from '@/lib/seed'
 import { clockToTimestamp, todoProgress } from '@/lib/todo'
 import { useApp } from '@/stores/app'
 import { useChat } from '@/stores/chat'
@@ -270,9 +271,14 @@ export default function Workspace() {
   }, [])
 
   useEffect(() => {
-    void migrateLegacyKnowledge().then(() =>
-      Promise.all([loadCards(), loadReadingItems(), loadVisits(), loadTodos()])
-    )
+    // test 包首次启动先导入内置种子（正式包无种子文件，等价空操作），
+    // 拿到 prefs 时按导入备份同样的方式合并，再执行原有迁移与列表加载。
+    void (async () => {
+      const prefs = await applySeedBackup()
+      if (prefs && typeof prefs === 'object') setS(migrate(prefs as Partial<Store>))
+      await migrateLegacyKnowledge()
+      await Promise.all([loadCards(), loadReadingItems(), loadVisits(), loadTodos()])
+    })()
   }, [loadCards, loadReadingItems, loadVisits, loadTodos])
 
   // [BACKEND] 知识卡与归档状态都以 IndexedDB 为准

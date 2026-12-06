@@ -2,7 +2,7 @@
  * 真实数据的人格口径核对（诊断用，不是断言测试）。
  *
  * 平时自动跳过；需要核对时指向一份 v2 备份文件：
- *   KS_PERSONA_BACKUP=~/Downloads/kanshan-backup-20261201.json npx vitest run persona.report
+ *   KS_PERSONA_BACKUP=<本机备份路径> npx vitest run persona.report
  *
  * 复用 computePersona / computeAxes 真实实现，避免脚本里重写一套投票逻辑导致口径漂移。
  */
